@@ -14,7 +14,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const STARTED_AT = Date.now();
 const PACKAGE_VERSION = require('../package.json').version;
 
-const getHealth = asyncHandler(async (_req, res) => {
+const getHealth = asyncHandler(async function getHealth(_req, res) {
   const config = getConfig();
   const database = getDatabaseStatus();
   const mlService = await checkHealth();

@@ -11,7 +11,7 @@ const { isValidObjectId } = require('../utils/objectId');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 
-const listAlerts = asyncHandler(async (req, res) => {
+const listAlerts = asyncHandler(async function listAlerts(req, res) {
   const { limit, severity, unread } = req.validatedQuery;
 
   const filter = { user: req.user.id };
@@ -34,7 +34,7 @@ const listAlerts = asyncHandler(async (req, res) => {
   });
 });
 
-const markRead = asyncHandler(async (req, res) => {
+const markRead = asyncHandler(async function markRead(req, res) {
   const { id } = req.params;
 
   if (!isValidObjectId(id)) {
@@ -56,7 +56,7 @@ const markRead = asyncHandler(async (req, res) => {
   });
 });
 
-const markAllRead = asyncHandler(async (req, res) => {
+const markAllRead = asyncHandler(async function markAllRead(req, res) {
   const result = await Alert.updateMany({ user: req.user.id, read: false }, { read: true });
 
   res.json({

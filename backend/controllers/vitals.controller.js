@@ -42,7 +42,7 @@ function decorateReading(reading) {
   };
 }
 
-const createReading = asyncHandler(async (req, res) => {
+const createReading = asyncHandler(async function createReading(req, res) {
   const input = req.body;
 
   const reading = await Vitals.create({ ...input, user: req.user.id });
@@ -57,7 +57,7 @@ const createReading = asyncHandler(async (req, res) => {
   });
 });
 
-const listReadings = asyncHandler(async (req, res) => {
+const listReadings = asyncHandler(async function listReadings(req, res) {
   const { limit, days } = req.validatedQuery;
 
   const filter = { user: req.user.id };
@@ -78,7 +78,7 @@ const listReadings = asyncHandler(async (req, res) => {
   });
 });
 
-const getLatestReading = asyncHandler(async (req, res) => {
+const getLatestReading = asyncHandler(async function getLatestReading(req, res) {
   const reading = await Vitals.findOne({ user: req.user.id }).sort({ recordedAt: -1, _id: -1 }).lean();
 
   res.json({
@@ -88,7 +88,7 @@ const getLatestReading = asyncHandler(async (req, res) => {
   });
 });
 
-const getTrends = asyncHandler(async (req, res) => {
+const getTrends = asyncHandler(async function getTrends(req, res) {
   const { days, metric } = req.validatedQuery;
 
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -143,7 +143,7 @@ const getTrends = asyncHandler(async (req, res) => {
   });
 });
 
-const exportCsv = asyncHandler(async (req, res) => {
+const exportCsv = asyncHandler(async function exportCsv(req, res) {
   const readings = await Vitals.find({ user: req.user.id })
     .sort({ recordedAt: 1, _id: 1 })
     .limit(LIMITS.vitalsMax * 2)

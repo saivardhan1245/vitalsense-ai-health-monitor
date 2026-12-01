@@ -19,7 +19,7 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const BEARER_PATTERN = /^Bearer\s+/i;
 
-const protect = asyncHandler(async (req, _res, next) => {
+const protect = asyncHandler(async function protect(req, _res, next) {
   const header = req.headers.authorization || req.headers.Authorization;
 
   if (!header || !BEARER_PATTERN.test(header)) {

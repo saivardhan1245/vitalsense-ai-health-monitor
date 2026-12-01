@@ -21,7 +21,7 @@ function buildAuthResponse(user) {
   };
 }
 
-const register = asyncHandler(async (req, res) => {
+const register = asyncHandler(async function register(req, res) {
   const input = req.body;
 
   const existing = await User.findOne({ email: input.email }).select('_id').lean();
@@ -50,7 +50,7 @@ const register = asyncHandler(async (req, res) => {
   res.status(201).json(buildAuthResponse(user));
 });
 
-const login = asyncHandler(async (req, res) => {
+const login = asyncHandler(async function login(req, res) {
   const { email, password } = req.body;
 
   const user = await User.findOne({ email }).select('+password');
@@ -67,7 +67,7 @@ const login = asyncHandler(async (req, res) => {
   res.json(buildAuthResponse(user));
 });
 
-const me = asyncHandler(async (req, res) => {
+const me = asyncHandler(async function me(req, res) {
   const user = await User.findById(req.user.id);
   if (!user) {
     throw ApiError.unauthorized('This account no longer exists.');

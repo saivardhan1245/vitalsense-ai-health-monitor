@@ -10,7 +10,7 @@ const User = require('../models/User');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 
-const getProfile = asyncHandler(async (req, res) => {
+const getProfile = asyncHandler(async function getProfile(req, res) {
   const user = await User.findById(req.user.id);
   if (!user) {
     throw ApiError.notFound('Profile not found.');
@@ -18,7 +18,7 @@ const getProfile = asyncHandler(async (req, res) => {
   res.json({ user: user.toSafeObject() });
 });
 
-const updateProfile = asyncHandler(async (req, res) => {
+const updateProfile = asyncHandler(async function updateProfile(req, res) {
   const patch = req.body;
 
   const user = await User.findOneAndUpdate(

@@ -10,22 +10,35 @@
  * `validateQuery` stores the sanitized query on `req.validatedQuery`.
  */
 
-const validateBody = (validator) => (req, _res, next) => {
-  try {
-    req.body = validator(req.body);
-    return next();
-  } catch (error) {
-    return next(error);
-  }
-};
+function named(wrapper, name) {
+  Object.defineProperty(wrapper, 'name', { value: name, configurable: true });
+  return wrapper;
+}
 
-const validateQuery = (validator) => (req, _res, next) => {
-  try {
-    req.validatedQuery = validator(req.query);
-    return next();
-  } catch (error) {
-    return next(error);
-  }
-};
+const validateBody = (validator) =>
+  named(
+    (req, _res, next) => {
+      try {
+        req.body = validator(req.body);
+        return next();
+      } catch (error) {
+        return next(error);
+      }
+    },
+    `validateBody(${validator.name})`
+  );
+
+const validateQuery = (validator) =>
+  named(
+    (req, _res, next) => {
+      try {
+        req.validatedQuery = validator(req.query);
+        return next();
+      } catch (error) {
+        return next(error);
+      }
+    },
+    `validateQuery(${validator.name})`
+  );
 
 module.exports = { validateBody, validateQuery };
