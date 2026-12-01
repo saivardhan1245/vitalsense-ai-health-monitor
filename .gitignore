@@ -1,0 +1,33 @@
+# ============================================================================
+# VitalSense Pro - repository wide ignores
+# ============================================================================
+
+# ---- Node / React ----
+node_modules/
+frontend/build/
+frontend/.env.local
+frontend/.env.*.local
+npm-debug.log*
+yarn-error.log*
+
+# ---- Python (ml-service) ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ml-service/model/*/*.joblib
+ml-service/model/*/*.json
+ml-service/data/
+*.log
+
+# ---- Backend runtime data ----
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# ---- Packaging / OS / editor ----
+*.zip
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+coverage/

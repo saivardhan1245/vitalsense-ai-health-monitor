@@ -1,0 +1,18 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Generated model artifacts (created locally by running: python train_model.py)
+model/*/*.joblib
+model/*/*.json
+!model/.gitkeep
+
+# Generated datasets / scratch outputs
+data/
+*.log
+.DS_Store
+Thumbs.db
