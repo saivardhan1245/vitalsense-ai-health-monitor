@@ -20,7 +20,8 @@ ml-service/model/*/*.json
 ml-service/data/
 *.log
 
-# ---- Backend runtime data ----
+# ---- Backend local configuration / runtime data ----
+/backend/.env
 backend/uploads/*
 !backend/uploads/.gitkeep
 
