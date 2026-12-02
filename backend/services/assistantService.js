@@ -1,7 +1,11 @@
 /** Optional educational assistant. It never computes disease probabilities. */
 
 const dns = require('dns');
+const net = require('net');
 dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const { getConfig } = require('../config/env');
 const { DISCLAIMER } = require('./mlService');
