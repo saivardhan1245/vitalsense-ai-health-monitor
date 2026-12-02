@@ -49,7 +49,7 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
     generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
   };
   const requestConfig = {
-    timeout: 12_000,
+    timeout: 30_000,
     headers: { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' },
   };
 
