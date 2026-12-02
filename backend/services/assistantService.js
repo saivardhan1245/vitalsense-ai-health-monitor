@@ -43,39 +43,49 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
 
   const model = config.aiAssistantModel || 'gemini-2.0-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  try {
-    const response = await httpClient.post(
-      url,
-      {
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-        contents: [{ role: 'user', parts: [{ text: buildPrompt(message, healthContext) }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
-      },
-      {
-        timeout: 12_000,
-        headers: { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' },
+  const payload = {
+    systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+    contents: [{ role: 'user', parts: [{ text: buildPrompt(message, healthContext) }] }],
+    generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
+  };
+  const requestConfig = {
+    timeout: 12_000,
+    headers: { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' },
+  };
+
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await httpClient.post(url, payload, requestConfig);
+      const reply = (response.data?.candidates?.[0]?.content?.parts || [])
+        .map((part) => (typeof part.text === 'string' ? part.text : ''))
+        .join('\n')
+        .trim();
+      if (!reply) return unavailableReply('empty-response');
+
+      return {
+        assistantName: ASSISTANT_NAME,
+        available: true,
+        fallback: false,
+        reply: reply.slice(0, 6000),
+        disclaimer: DISCLAIMER,
+        healthContextIncluded: Boolean(healthContext),
+      };
+    } catch (error) {
+      const status = Number(error.response?.status) || null;
+      const retryable = status === 503 || status === 429;
+      if (retryable && attempt < maxAttempts) {
+        const retryAfterSec = Number(error.response?.headers?.['retry-after']);
+        const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, 3000)
+          : 500 * attempt;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
       }
-    );
-
-    const reply = (response.data?.candidates?.[0]?.content?.parts || [])
-      .map((part) => (typeof part.text === 'string' ? part.text : ''))
-      .join('\n')
-      .trim();
-    if (!reply) return unavailableReply('empty-response');
-
-    return {
-      assistantName: ASSISTANT_NAME,
-      available: true,
-      fallback: false,
-      reply: reply.slice(0, 6000),
-      disclaimer: DISCLAIMER,
-      healthContextIncluded: Boolean(healthContext),
-    };
-  } catch (error) {
-    // Do not log request bodies, headers, health data, or credential-bearing URLs.
-    const status = Number(error.response?.status) || null;
-    console.warn(`[assistant] External response unavailable${status ? ` (HTTP ${status})` : ''}.`);
-    return unavailableReply('temporarily-unavailable');
+      // Do not log request bodies, headers, health data, or credential-bearing URLs.
+      console.warn(`[assistant] External response unavailable for model "${model}"${status ? ` (HTTP ${status})` : ''}.`);
+      return unavailableReply('temporarily-unavailable');
+    }
   }
 }
 
