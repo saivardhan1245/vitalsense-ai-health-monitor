@@ -1,5 +1,6 @@
 /** Optional educational assistant. It never computes disease probabilities. */
 
+const https = require('https');
 const axios = require('axios');
 const { getConfig } = require('../config/env');
 const { DISCLAIMER } = require('./mlService');
