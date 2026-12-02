@@ -32,7 +32,7 @@ test('adds the stored JWT bearer token to same-origin API request configuration'
   const config = attachToken({ headers: {} });
 
   expect(config.headers.Authorization).toBe('Bearer session-jwt');
-  expect(createOptions).toEqual(expect.objectContaining({ baseURL: '/api', timeout: 20000 }));
+  expect(createOptions).toEqual(expect.objectContaining({ baseURL: '/api', timeout: 45000 }));
 });
 
 test('signals an expired protected session but leaves public auth failures alone', async () => {

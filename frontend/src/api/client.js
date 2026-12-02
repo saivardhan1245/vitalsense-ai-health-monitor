@@ -7,7 +7,7 @@ import axios from 'axios';
  */
 export const http = axios.create({
   baseURL: '/api',
-  timeout: 20000,
+  timeout: 45000,
   headers: { Accept: 'application/json' },
 });
 
