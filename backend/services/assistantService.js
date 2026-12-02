@@ -48,9 +48,12 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
     generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
   };
   const headers = { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' };
+  const bodyString = JSON.stringify(payload);
+  const payloadBytes = Buffer.byteLength(bodyString, 'utf8');
 
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const startedAt = Date.now();
     try {
       let data;
       if (httpClient) {
@@ -60,9 +63,10 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
         const response = await fetch(url, {
           method: 'POST',
           headers,
-          body: JSON.stringify(payload),
+          body: bodyString,
           signal: AbortSignal.timeout(30_000),
         });
+        const fetchMs = Date.now() - startedAt;
         if (!response.ok) {
           const err = new Error(`HTTP ${response.status}`);
           err.response = {
@@ -71,7 +75,10 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
           };
           throw err;
         }
+        const parseStart = Date.now();
         data = await response.json();
+        const parseMs = Date.now() - parseStart;
+        console.info(`[assistant] Gemini OK model="${model}" bytes=${payloadBytes} fetchMs=${fetchMs} parseMs=${parseMs}`);
       }
 
       const reply = (data?.candidates?.[0]?.content?.parts || [])
