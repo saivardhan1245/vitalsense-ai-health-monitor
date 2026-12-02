@@ -13,15 +13,15 @@ function initialTheme() {
 }
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(initialTheme);
+  const [theme] = useState('light');
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    try { window.localStorage.setItem(THEME_KEY, theme); } catch (_error) { /* optional persistence */ }
-  }, [theme]);
+    document.documentElement.dataset.theme = 'light';
+    document.documentElement.style.colorScheme = 'light';
+    try { window.localStorage.setItem(THEME_KEY, 'light'); } catch (_error) { /* optional persistence */ }
+  }, []);
 
-  const toggleTheme = useCallback(() => setTheme((current) => current === 'dark' ? 'light' : 'dark'), []);
+  const toggleTheme = useCallback(() => {}, []);
   const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

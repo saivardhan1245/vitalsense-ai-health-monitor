@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
   Area,
   AreaChart,
@@ -16,15 +16,16 @@ function valueLabel(value, unit) {
 }
 
 export default function TrendChart({ data = [], metric = 'systolic', unit = '', height = 230, label }) {
+  const chartId = `trend-fill-${useId().replace(/:/g, '')}`;
   const cleanData = data.filter((point) => typeof point[metric] === 'number' && Number.isFinite(point[metric]));
   if (cleanData.length < 2) return null;
 
   return (
-    <div className="chart-wrap" aria-label={`${label || metric} trend chart`}>
+    <div className="chart-wrap" role="img" aria-roledescription="trend chart" aria-label={`${label || metric} trend chart with ${cleanData.length} recorded values`}>
       <ResponsiveContainer width="100%" height={height}>
         <AreaChart data={cleanData} margin={{ top: 12, right: 12, bottom: 0, left: -18 }}>
           <defs>
-            <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={chartId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
               <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.015} />
             </linearGradient>
@@ -63,7 +64,7 @@ export default function TrendChart({ data = [], metric = 'systolic', unit = '', 
             dataKey={metric}
             stroke="var(--accent)"
             strokeWidth={2.5}
-            fill="url(#trendFill)"
+            fill={`url(#${chartId})`}
             connectNulls
             activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }}
             dot={{ r: 2.5, strokeWidth: 0, fill: 'var(--accent)' }}

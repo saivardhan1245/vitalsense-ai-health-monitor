@@ -78,6 +78,7 @@ export default function DashboardPage() {
 
   const reading = vitals?.reading;
   const batch = prediction?.batch;
+  const scoreProgress = typeof batch?.healthRiskScore === 'number' ? Math.min(100, Math.max(0, batch.healthRiskScore)) : 0;
   const trendPoints = trend?.points || [];
   const latestSystolic = trend?.statistics?.systolic;
   const systolicChange = typeof latestSystolic?.change === 'number' ? latestSystolic.change : null;
@@ -133,7 +134,7 @@ export default function DashboardPage() {
           <PanelTitle title="Model insights" description="Experimental estimates based on synthetic demonstration data; not clinically validated." action={<Badge tone="warning">Experimental</Badge>} />
           {errors.prediction ? <ErrorBlock message={errors.prediction} onRetry={() => setRefreshKey((key) => key + 1)} /> : loading && !prediction ? <LoadingBlock /> : !batch ? <EmptyBlock icon={BrainCircuit} title="No model estimate yet" description="A risk estimate is available after a real model run and a recorded vitals reading." action={<Link to="/predict" className="button button-secondary button-sm">View predictions <ArrowRight size={14} /></Link>} /> : (
             <div className="risk-score-content">
-              <div className="risk-score-ring" data-risk={String(batch.healthRiskCategory || '').toLowerCase()}><div><strong>{batch.healthRiskScore == null ? '—' : formatMetric(batch.healthRiskScore, '%')}</strong><span>overall score</span></div></div>
+              <div className="risk-score-ring" data-risk={String(batch.healthRiskCategory || '').toLowerCase()} style={{ '--risk-progress': `${scoreProgress}%` }} role="img" aria-label={`Experimental overall model score: ${batch.healthRiskScore == null ? 'not available' : `${formatMetric(batch.healthRiskScore)} percent`}, ${batch.healthRiskCategory || 'unclassified'}`}><div><strong>{batch.healthRiskScore == null ? '—' : formatMetric(batch.healthRiskScore, '%')}</strong><span>overall score</span></div></div>
               <Badge tone={severityTone(batch.healthRiskCategory)}>{batch.healthRiskCategory || 'Unclassified'}</Badge>
               <p>Derived from the higher of the two disease-model probabilities in this batch.</p>
               <Link className="text-link" to="/predict">Review model results <ArrowRight size={14} /></Link>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { HeartPulse, LockKeyhole, Sparkles } from 'lucide-react';
+import { HeartPulse, ShieldCheck, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ThemeButton } from './AppShell';
 
@@ -10,10 +10,10 @@ export default function AuthFrame({ children, mode = 'login' }) {
         <div className="auth-brand"><div className="brand-mark"><HeartPulse size={22} /></div><strong>VitalSense</strong><span>PRO</span></div>
         <div className="auth-story-content">
           <div className="auth-orbit orbit-one" /><div className="auth-orbit orbit-two" />
-          <div className="auth-story-badge"><Sparkles size={14} /> PERSONAL HEALTH, IN CONTEXT</div>
-          <h1>Clarity for your<br /><span>health journey.</span></h1>
-          <p>A private space to understand your readings, organize reports and stay connected to your care routine.</p>
-          <div className="auth-promise"><LockKeyhole size={16} /><span>Your information is scoped to your account.</span></div>
+          <div className="auth-story-badge"><Sparkles size={14} /> INTELLIGENT HEALTH MONITORING</div>
+          <h1>Your health, understood<br /><span>beyond the numbers.</span></h1>
+          <p>Monitor vital signs, discover meaningful health trends, understand your reports and receive AI-powered insights — bringing your health information together in one place.</p>
+          <div className="auth-promise"><ShieldCheck size={16} /><span>Private by design. Focused on your well-being.</span></div>
         </div>
         <div className="auth-story-footer">© {new Date().getFullYear()} VitalSense Pro</div>
       </section>

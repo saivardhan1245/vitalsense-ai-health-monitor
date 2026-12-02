@@ -91,9 +91,10 @@ cd ..\ml-service
 ```
 
 The Mongo-backed API suite uses a separate database ending in `_test`; see
-[`backend/tests/README.md`](backend/tests/README.md) before running it. The
-complete Phase 5 test results, environment limits, and verification coverage
-are in [`docs/phase5-verification.md`](docs/phase5-verification.md).
+[`backend/tests/README.md`](backend/tests/README.md) before running it. Detailed
+Phase 5 integration results are in [`docs/phase5-verification.md`](docs/phase5-verification.md).
+The Phase 6 final-check summary and source-package exclusions are in
+[`docs/phase6-final-verification.md`](docs/phase6-final-verification.md).
 
 ## Default ports
 

@@ -12,13 +12,12 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-theme');
 });
 
-test('starts dark-first, toggles to light, and persists the choice', () => {
+test('uses light theme', () => {
+  window.localStorage.setItem('vitalsense.theme', 'dark');
   render(<ThemeProvider><ThemeControl /></ThemeProvider>);
-  expect(screen.getByRole('button')).toHaveTextContent('Theme: dark');
-  expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-
+  expect(screen.getByRole('button')).toHaveTextContent('Theme: light');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   fireEvent.click(screen.getByRole('button'));
   expect(screen.getByRole('button')).toHaveTextContent('Theme: light');
   expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-  expect(window.localStorage.getItem('vitalsense.theme')).toBe('light');
 });
