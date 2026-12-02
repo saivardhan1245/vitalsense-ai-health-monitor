@@ -100,9 +100,10 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
         continue;
       }
       // Do not log request bodies, headers, health data, or credential-bearing URLs.
+      const elapsedMs = Date.now() - startedAt;
       const code = error.code ? ` [${error.code}]` : '';
       const msg = error.message ? ` - ${error.message}` : '';
-      console.warn(`[assistant] External response unavailable for model "${model}"${status ? ` (HTTP ${status})` : ''}${code}${msg}`);
+      console.warn(`[assistant] External response unavailable for model "${model}" bytes=${payloadBytes} elapsedMs=${elapsedMs}${status ? ` (HTTP ${status})` : ''}${code}${msg}`);
       return unavailableReply('temporarily-unavailable');
     }
   }
