@@ -74,9 +74,9 @@ HEART_FEATURES = [
     "breathlessnessFlag", "existingConditionsCount",
 ]
 EXPECTED_DISCLAIMER = (
-    "These results are AI-generated risk estimates for educational and "
-    "decision-support purposes only. They are not a medical diagnosis or a "
-    "substitute for professional medical advice."
+    "Experimental model-generated risk estimates based on synthetic demonstration data. "
+    "These models are not clinically validated. Outputs are for education only, "
+    "are not a medical diagnosis and do not replace advice from a qualified clinician."
 )
 
 RESULTS: List[Tuple[bool, str]] = []
@@ -192,6 +192,20 @@ def test_root_and_health() -> None:
           "diabetes model exposes 9 features")
     check(models.get("heart_disease", {}).get("featureCount") == 8,
           "heart_disease model exposes 8 features")
+
+
+def test_cors_is_not_open() -> None:
+    print("\n[CORS] ML API is server-to-server only (no permissive browser CORS)")
+    req = urllib.request.Request(
+        f"{BASE_URL}/health",
+        headers={"Origin": "https://untrusted.example"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
+        check(response.status == 200, "health remains reachable to backend clients")
+        check(
+            response.headers.get("Access-Control-Allow-Origin") is None,
+            "untrusted browser origins receive no CORS permission",
+        )
 
 
 def test_metrics() -> None:
@@ -412,6 +426,7 @@ def main() -> int:
 
     try:
         test_root_and_health()
+        test_cors_is_not_open()
         test_metrics()
         test_single_predictions()
         test_predict_all_and_reproducibility()

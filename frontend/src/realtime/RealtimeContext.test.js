@@ -32,7 +32,7 @@ test('authenticates the same-origin Socket.IO connection and records live health
   expect(io).toHaveBeenCalledWith(window.location.origin, expect.objectContaining({
     path: '/socket.io',
     auth: { token: 'patient-jwt' },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
   }));
   expect(screen.getByTestId('socket-status')).toHaveTextContent('connecting');
 

@@ -117,6 +117,7 @@ test('dashboard loads and presents only the API reading data with empty-state co
   expect(await screen.findByText('118/76')).toBeInTheDocument();
   expect(screen.getByText('No trend data yet')).toBeInTheDocument();
   expect(screen.getByText('No model estimate yet')).toBeInTheDocument();
+  expect(screen.getByText('Experimental')).toBeInTheDocument();
   expect(api.vitals.latest).toHaveBeenCalledTimes(1);
   expect(api.vitals.trends).toHaveBeenCalledWith({ days: 14, metric: 'systolic' });
   expect(api.alerts.list).toHaveBeenCalledWith({ limit: 5 });
@@ -166,6 +167,8 @@ test('prediction page shows saved model output and runs with a selected patient-
   renderPage(PredictPage, '/predict');
 
   expect((await screen.findAllByText('20.5 %')).length).toBeGreaterThan(0);
+  expect(screen.getByText(/trained on synthetic demonstration data and have not been clinically validated/i)).toBeInTheDocument();
+  expect(screen.getByText('EXPERIMENTAL OVERALL MODEL SCORE')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText('Vitals input')).toHaveValue('reading-1'));
   fireEvent.click(screen.getByRole('button', { name: /run prediction/i }));
   await waitFor(() => expect(api.predictions.run).toHaveBeenCalledWith({ vitalsId: 'reading-1' }));

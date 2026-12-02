@@ -13,8 +13,12 @@ const ApiError = require('../utils/ApiError');
 const { safeEndpointLabel } = require('../utils/safeEndpointLabel');
 
 const DISCLAIMER =
-  'These results are AI-generated risk estimates for educational and decision-support purposes only. ' +
+  'AI Assistant responses are for general educational information only. ' +
   'They are not a medical diagnosis or a substitute for professional medical advice.';
+const PREDICTION_DISCLAIMER =
+  'Experimental model-generated risk estimates based on synthetic demonstration data. ' +
+  'These models are not clinically validated. Outputs are for education only, ' +
+  'are not a medical diagnosis and do not replace advice from a qualified clinician.';
 
 function createClient() {
   const { mlServiceUrl, mlServiceTimeoutMs } = getConfig();
@@ -153,9 +157,16 @@ async function predictAll(payload) {
     diabetes,
     heartDisease,
     predictions,
-    disclaimer: data.disclaimer || DISCLAIMER,
+    disclaimer: data.disclaimer || PREDICTION_DISCLAIMER,
     generatedAt: data.generatedAt || new Date().toISOString(),
   };
 }
 
-module.exports = { checkHealth, getModelMetrics, predictAll, DISCLAIMER, describeAxiosError };
+module.exports = {
+  checkHealth,
+  getModelMetrics,
+  predictAll,
+  DISCLAIMER,
+  PREDICTION_DISCLAIMER,
+  describeAxiosError,
+};

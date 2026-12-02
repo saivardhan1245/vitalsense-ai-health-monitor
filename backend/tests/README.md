@@ -20,7 +20,7 @@ Covers everything that does not touch MongoDB:
 | `tests/unit/vitalRanges.test.js` | abnormal-value thresholds (warning/critical) and severity ordering |
 | `tests/unit/bmi.test.js`, `csv.test.js`, `jwt.test.js` | BMI maths, CSV export format, token sign/verify/expiry |
 | `tests/unit/seedData.test.js` | the 14-day demo series (worsening trend, valid ranges, determinism) |
-| `tests/unit/mlFeatures.test.js` | the exact feature payload sent to the ML service |
+| `tests/unit/mlFeatures.test.js`, `tests/unit/mlService.test.js` | the exact feature payload sent to the ML service; experimental, synthetic-data and non-clinical prediction disclaimer |
 | `tests/unit/auth.test.js` | the `protect` middleware (missing/invalid/expired/foreign tokens) |
 | `tests/unit/socket.test.js` | real Socket.IO server: JWT handshake, room assignment, cross-patient isolation |
 | `tests/unit/riskScoring.test.js`, `trendAnalysis.test.js` | model-derived score boundaries and dated reference-range trend signals |

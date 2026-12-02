@@ -30,7 +30,6 @@ from typing import Any, Dict, List, Optional
 import joblib
 import numpy as np
 from flask import Flask, jsonify, request
-from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 # Make the package importable no matter where the script is launched from.
@@ -69,7 +68,6 @@ logging.basicConfig(
 logger = logging.getLogger(SERVICE_NAME)
 
 app = Flask(__name__)
-CORS(app)
 
 # Keep dictionaries in the order they were built: the ``features`` map echoes
 # the model's exact feature order, which callers rely on.

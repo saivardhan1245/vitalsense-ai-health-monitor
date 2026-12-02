@@ -30,9 +30,9 @@ from utils.dataset_generator import (
 # ---------------------------------------------------------------------------
 
 DISCLAIMER = (
-    "These results are AI-generated risk estimates for educational and "
-    "decision-support purposes only. They are not a medical diagnosis or a "
-    "substitute for professional medical advice."
+    "Experimental model-generated risk estimates based on synthetic demonstration data. "
+    "These models are not clinically validated. Outputs are for education only, "
+    "are not a medical diagnosis and do not replace advice from a qualified clinician."
 )
 
 RISK_THRESHOLDS = {"high": 70.0, "moderate": 35.0}

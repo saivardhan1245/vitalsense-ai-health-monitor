@@ -42,7 +42,9 @@ export function RealtimeProvider({ children }) {
     const socket = io(window.location.origin, {
       path: '/socket.io',
       auth: { token },
-      transports: ['websocket', 'polling'],
+      // Start with HTTP polling so the CRA proxy registers its WebSocket
+      // upgrade handler before Socket.IO attempts the transport upgrade.
+      transports: ['polling', 'websocket'],
       reconnectionAttempts: 5,
       reconnectionDelay: 1200,
       timeout: 10000,

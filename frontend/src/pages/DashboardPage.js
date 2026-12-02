@@ -130,7 +130,7 @@ export default function DashboardPage() {
         </Panel>
 
         <Panel className="risk-summary-panel">
-          <PanelTitle title="Model insights" description="Decision-support estimates from your latest prediction." action={<BrainCircuit size={18} className="panel-heading-icon" />} />
+          <PanelTitle title="Model insights" description="Experimental estimates based on synthetic demonstration data; not clinically validated." action={<Badge tone="warning">Experimental</Badge>} />
           {errors.prediction ? <ErrorBlock message={errors.prediction} onRetry={() => setRefreshKey((key) => key + 1)} /> : loading && !prediction ? <LoadingBlock /> : !batch ? <EmptyBlock icon={BrainCircuit} title="No model estimate yet" description="A risk estimate is available after a real model run and a recorded vitals reading." action={<Link to="/predict" className="button button-secondary button-sm">View predictions <ArrowRight size={14} /></Link>} /> : (
             <div className="risk-score-content">
               <div className="risk-score-ring" data-risk={String(batch.healthRiskCategory || '').toLowerCase()}><div><strong>{batch.healthRiskScore == null ? '—' : formatMetric(batch.healthRiskScore, '%')}</strong><span>overall score</span></div></div>

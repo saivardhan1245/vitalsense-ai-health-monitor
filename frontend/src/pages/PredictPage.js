@@ -15,7 +15,7 @@ function ModelCard({ prediction }) {
   const importance = prediction.featureImportance || [];
   return (
     <Panel className="model-result-card">
-      <div className="model-result-heading"><div className="model-card-icon"><BrainCircuit size={18} /></div><div><span className="eyebrow">MODEL ESTIMATE</span><h3>{label}</h3></div><Badge tone={severityTone(prediction.riskLevel)}>{prediction.riskLevel}</Badge></div>
+      <div className="model-result-heading"><div className="model-card-icon"><BrainCircuit size={18} /></div><div><span className="eyebrow">EXPERIMENTAL MODEL ESTIMATE</span><h3>{label}</h3></div><Badge tone={severityTone(prediction.riskLevel)}>{prediction.riskLevel}</Badge></div>
       <div className="probability-row"><strong>{formatMetric(prediction.probability, '%')}</strong><span>estimated probability</span></div>
       <div className="probability-track" role="img" aria-label={`${label} estimated probability ${prediction.probability}%`}><span style={{ width: `${Math.max(0, Math.min(100, Number(prediction.probability) || 0))}%` }} /></div>
       <div className="model-used">Model: {prediction.modelUsed || '—'}</div>
@@ -84,6 +84,10 @@ export default function PredictPage() {
     <div className="page-stack">
       <PageHeading eyebrow="MODEL-BASED DECISION SUPPORT" title="Risk insights" subtitle="Review estimates returned by the connected prediction models. Nothing is calculated or filled in when the service is unavailable." action={<Button onClick={runPrediction} disabled={running || loading || readings.length === 0}><Sparkles size={16} />{running ? 'Running models…' : 'Run prediction'}</Button>} />
 
+      <Notice tone="warning" title="Experimental model estimates — not clinical diagnoses">
+        These models were trained on synthetic demonstration data and have not been clinically validated. Outputs are for education only, not diagnosis or treatment; discuss health decisions with a qualified clinician.
+      </Notice>
+
       {error && <Notice tone="error" title="Prediction request not completed">{error}</Notice>}
       {success && <Notice tone="success" title="Prediction saved">{success}</Notice>}
 
@@ -98,7 +102,7 @@ export default function PredictPage() {
       {loading && !latest ? <LoadingBlock /> : !batch ? <Panel><EmptyBlock icon={BrainCircuit} title="No saved model result" description={readings.length ? 'Run both connected models to create a result batch for your latest recorded data.' : 'Record a vitals reading before requesting a model estimate.'} action={<Link to="/vitals" className="button button-secondary button-sm">Go to vitals <ArrowRight size={14} /></Link>} /></Panel> : (
         <>
           <Panel className="score-overview-panel">
-            <div className="score-overview-main"><div className="score-overview-icon"><CircleGauge size={21} /></div><div><span className="eyebrow">OVERALL MODEL SCORE</span><div className="score-overview-value">{score == null ? '—' : formatMetric(score, '%')}</div><p>Derived from the higher of the two disease-specific model probabilities.</p></div></div>
+            <div className="score-overview-main"><div className="score-overview-icon"><CircleGauge size={21} /></div><div><span className="eyebrow">EXPERIMENTAL OVERALL MODEL SCORE</span><div className="score-overview-value">{score == null ? '—' : formatMetric(score, '%')}</div><p>Derived from the higher of the two disease-specific model probabilities.</p></div></div>
             <div className="score-overview-side"><Badge tone={severityTone(category)}>{category || 'Not classified'}</Badge><span>Generated {formatDateTime(batch.generatedAt)}</span><span>Batch {batch.batchId ? `${String(batch.batchId).slice(0, 8)}…` : '—'}</span></div>
           </Panel>
           <div className="model-grid">{predictions.length ? predictions.map((prediction) => <ModelCard key={prediction.diseaseKey} prediction={prediction} />) : <ErrorBlock message="The saved batch did not contain model details." />}</div>
@@ -113,7 +117,7 @@ export default function PredictPage() {
         )}
       </Panel>
 
-      <Notice tone="info" title="Clinical context">{batch?.disclaimer || 'Model outputs are educational risk estimates for decision-support only. They are not a diagnosis and do not replace professional medical advice.'}</Notice>
+      <Notice tone="info" title="Experimental model disclaimer">{batch?.disclaimer || 'Experimental model-generated risk estimates based on synthetic demonstration data. These models are not clinically validated. Outputs are for education only, are not a medical diagnosis and do not replace advice from a qualified clinician.'}</Notice>
     </div>
   );
 }

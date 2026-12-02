@@ -16,7 +16,9 @@ npm run dev       # nodemon, or: npm start
 
 The API listens on **http://127.0.0.1:7070** (override with `PORT`/`HOST` in
 `.env`). Environment variables are validated at startup — a missing or invalid
-value stops the process with a message naming exactly what to fix.
+value stops the process with a message naming exactly what to fix. The browser
+uses the frontend's same-origin `/api` and `/socket.io` proxy; it does not call
+the ML service on port 9100 directly.
 
 ## Scripts
 
@@ -46,7 +48,7 @@ Copy `.env.example` to `.env`. Every variable has a safe local default:
 | `GEMINI_API_KEY` | *(empty)* | optional assistant provider key; empty = explicit unavailable response |
 | `AI_ASSISTANT_MODEL` | `gemini-2.0-flash` | validated Gemini model identifier |
 | `MAX_UPLOAD_MB` | `10` | maximum report upload size (1-50 MiB) |
-| `CLIENT_URL` | `http://localhost:4321,...` | CORS allow-list (comma separated) |
+| `CLIENT_URL` | `http://localhost:4321,...` | Strict CORS allow-list for direct browser calls; the CRA same-origin proxy strips `Origin` for local `/api` and `/socket.io` requests |
 | `BCRYPT_ROUNDS` | `12` | password hashing cost |
 | `TRUST_PROXY` | `0` | set `1` behind a reverse proxy so rate limits see real client IPs |
 | `DB_CONNECT_ATTEMPTS` / `DB_CONNECT_DELAY_MS` | `10` / `3000` | startup retries |
@@ -104,8 +106,10 @@ Authentication uses `Authorization: Bearer <jwt>`; tokens expire after
   service for both diseases and persists the returned probabilities, model
   names, factors, feature importance and input snapshot. The overall score is
   the higher of the two real probabilities (not a separate fabricated model).
-  Categories use the same 35% / 70% thresholds as the ML service. If the service
-  is unavailable or not ready, the endpoint returns an error and writes no score.
+  Categories use the same 35% / 70% thresholds as the ML service. The models
+  are experimental and trained on synthetic demonstration data, not clinically
+  validated; the API and UI label the output accordingly. If the service is
+  unavailable or not ready, the endpoint returns an error and writes no score.
 * **Trends and alerts**: readings are analyzed against the configured reference
   ranges using a least-squares slope over elapsed time. A worsening signal needs
   at least three dated observations spanning a day, a value outside range and a
@@ -175,7 +179,7 @@ controller → model (always scoped to req.user.id)`.
 * **Passwords**: bcrypt (cost 12), never selected by default, stripped by
   `toJSON`/`toObject`, never logged.
 * **Headers**: Helmet (`X-Frame-Options: DENY`, `nosniff`, no-referrer, …).
-* **CORS**: allow-list from `CLIENT_URL`; other origins get 403.
+* **CORS**: direct browser requests must match the `CLIENT_URL` allow-list; other origins get 403. The CRA development proxy forwards same-origin `/api` and `/socket.io` requests and removes the browser `Origin` header, so the allow-list need not be opened for the preview host.
 * **Rate limits**: 200/15 min on `/api/auth`, 600/15 min on `/api`, and 30/15 min on `/api/assistant/chat`.
 * **Body/upload limits**: 1 MB JSON → 413 above that; report uploads use `MAX_UPLOAD_MB` (10 MiB by default).
 * **Secrets**: only in `.env` (git-ignored); nothing is hard-coded.

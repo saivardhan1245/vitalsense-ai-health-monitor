@@ -101,7 +101,7 @@ Response:
   "featureImportance": [{ "rank": 1, "feature": "glucose", "importance": 0.2431 }],
   "defaultedFields": [],
   "dataCompleteness": { "providedCount": 9, "totalFeatures": 9, "complete": true },
-  "disclaimer": "These results are AI-generated risk estimates ..."
+  "disclaimer": "Experimental model-generated risk estimates based on synthetic demonstration data ..."
 }
 ```
 
@@ -137,6 +137,9 @@ diabetes result first and the heart-disease result second.
 | ≥ 35 % | Moderate |
 | < 35 % | Low |
 
-Every response carries the disclaimer: *"These results are AI-generated risk
-estimates for educational and decision-support purposes only. They are not a
-medical diagnosis or a substitute for professional medical advice."*
+Every prediction response labels the output as experimental and carries this
+notice: *"Experimental model-generated risk estimates based on synthetic
+demonstration data. These models are not clinically validated. Outputs are for
+education only, are not a medical diagnosis and do not replace advice from a
+qualified clinician."* The ML API is intended for backend-to-backend calls; the
+browser should use the authenticated Node API, not connect directly to port 9100.
