@@ -52,8 +52,14 @@ function initials(name, email) {
   return value.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 }
 
-function ThemeButton() {
-  return null;
+function ThemeButton({ compact = false }) {
+  const { theme, toggleTheme } = useTheme();
+  const Icon = theme === 'dark' ? Sun : Moon;
+  return (
+    <button type="button" className={`icon-button theme-toggle ${compact ? 'theme-toggle-compact' : ''}`} onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+      <Icon size={18} />
+    </button>
+  );
 }
 
 function Sidebar({ open, onNavigate }) {
