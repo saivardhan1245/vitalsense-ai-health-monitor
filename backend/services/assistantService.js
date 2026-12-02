@@ -50,6 +50,7 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
   };
   const requestConfig = {
     timeout: 30_000,
+    httpsAgent: new https.Agent({ family: 4 }),
     headers: { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' },
   };
 
