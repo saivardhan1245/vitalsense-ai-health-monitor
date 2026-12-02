@@ -10,6 +10,7 @@
 const axios = require('axios');
 const { getConfig } = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const { safeEndpointLabel } = require('../utils/safeEndpointLabel');
 
 const DISCLAIMER =
   'These results are AI-generated risk estimates for educational and decision-support purposes only. ' +
@@ -29,14 +30,14 @@ function describeAxiosError(error) {
     return `The ML service did not answer within ${getConfig().mlServiceTimeoutMs} ms.`;
   }
   if (error.response) {
-    const body = error.response.data;
-    const detail = body && (body.error || body.message);
-    return `ML service responded with HTTP ${error.response.status}${detail ? `: ${detail}` : ''}`;
+    return `ML service responded with HTTP ${error.response.status}.`;
   }
   if (error.code === 'ECONNREFUSED') {
-    return `Connection refused - is the ML service running on ${getConfig().mlServiceUrl}?`;
+    return `Connection refused - is the ML service running at ${safeEndpointLabel(getConfig().mlServiceUrl)}?`;
   }
-  return error.message || 'Unknown ML service error';
+  // Axios messages can embed the complete request URL, including user-info or
+  // secret query parameters. Return a stable diagnostic instead of echoing it.
+  return `ML service request failed${error.code ? ` (${String(error.code).slice(0, 40)})` : ''}.`;
 }
 
 function toBadGateway(error, context) {

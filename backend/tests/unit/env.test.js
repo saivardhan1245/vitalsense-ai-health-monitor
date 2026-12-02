@@ -18,6 +18,7 @@ const TOUCHED_KEYS = [
   'ML_SERVICE_URL',
   'CLIENT_URL',
   'BCRYPT_ROUNDS',
+  'AI_ASSISTANT_MODEL',
 ];
 
 const ORIGINAL_VALUES = {};
@@ -36,6 +37,7 @@ function setEnv(overrides) {
     ML_SERVICE_URL: 'http://127.0.0.1:9100',
     CLIENT_URL: 'http://localhost:4321',
     BCRYPT_ROUNDS: '12',
+    AI_ASSISTANT_MODEL: 'gemini-2.0-flash',
     ...overrides,
   };
 
@@ -66,6 +68,7 @@ test('loads a valid configuration', () => {
   assert.deepEqual(config.clientOrigins, ['http://localhost:4321']);
   assert.equal(config.bcryptRounds, 12);
   assert.equal(config.geminiApiKey, '');
+  assert.equal(config.aiAssistantModel, 'gemini-2.0-flash');
   assert.equal(config.trustProxy, 0);
   assert.ok(Object.isFrozen(config), 'configuration should be frozen');
 });
@@ -118,6 +121,11 @@ test('rejects a malformed ML_SERVICE_URL and invalid origins', () => {
 
   setEnv({ CLIENT_URL: 'localhost:4321' });
   assert.throws(() => loadConfig({ force: true }), /CLIENT_URL contains invalid origins/);
+});
+
+test('rejects an invalid assistant model identifier', () => {
+  setEnv({ AI_ASSISTANT_MODEL: 'invalid model/name' });
+  assert.throws(() => loadConfig({ force: true }), /AI_ASSISTANT_MODEL/);
 });
 
 test('rejects an out-of-range bcrypt cost factor and malformed host', () => {

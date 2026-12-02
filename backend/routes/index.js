@@ -6,9 +6,10 @@
  *   /api/profile    -> patient profile (protected)
  *   /api/vitals     -> readings (protected)
  *   /api/alerts     -> notifications (protected)
+ *   /api/predictions, /reports, /reminders, /assistant -> Phase 3 resources
  *
- * Resource routers added in later phases (predictions, reports, reminders,
- * assistant, qr, summary) are mounted here so the contract stays in one place.
+ * Future non-Phase-3 resources (such as QR utilities or aggregate summaries)
+ * are intentionally not mounted here yet.
  */
 
 const express = require('express');
@@ -18,6 +19,10 @@ const authRoutes = require('./auth.routes');
 const profileRoutes = require('./profile.routes');
 const vitalsRoutes = require('./vitals.routes');
 const alertsRoutes = require('./alerts.routes');
+const predictionsRoutes = require('./predictions.routes');
+const reportsRoutes = require('./reports.routes');
+const remindersRoutes = require('./reminders.routes');
+const assistantRoutes = require('./assistant.routes');
 const { authLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -40,6 +45,18 @@ router.get('/', (_req, res) => {
       'GET /api/alerts',
       'PUT /api/alerts/:id/read',
       'PUT /api/alerts/read-all',
+      'POST /api/predictions/run',
+      'GET /api/predictions',
+      'GET /api/predictions/latest',
+      'GET /api/predictions/:batchId',
+      'POST /api/reports',
+      'GET|DELETE /api/reports/:id',
+      'GET /api/reports/:id/download',
+      'GET|POST /api/reminders',
+      'GET|PUT|DELETE /api/reminders/:id',
+      'POST /api/reminders/:id/doses',
+      'GET /api/assistant/status',
+      'POST /api/assistant/chat',
     ],
   });
 });
@@ -49,5 +66,9 @@ router.use('/auth', authLimiter, authRoutes);
 router.use('/profile', profileRoutes);
 router.use('/vitals', vitalsRoutes);
 router.use('/alerts', alertsRoutes);
+router.use('/predictions', predictionsRoutes);
+router.use('/reports', reportsRoutes);
+router.use('/reminders', remindersRoutes);
+router.use('/assistant', assistantRoutes);
 
 module.exports = router;

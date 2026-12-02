@@ -12,6 +12,8 @@
  */
 
 const { calculateBmi } = require('./bmi');
+const { alertableFindings, evaluateVitals } = require('./vitalRanges');
+const { analyzeTrends } = require('./trendAnalysis');
 
 const DEMO_CREDENTIALS = Object.freeze({
   email: 'demo@vitalsense.ai',
@@ -213,36 +215,45 @@ function buildDemoReminders(now = new Date()) {
   ];
 }
 
-/** Three demonstration alerts matching the seeded vitals pattern. */
+/** Build alert payloads from the demo's actual generated observations. */
 function buildDemoAlerts(readings = []) {
-  const latest = readings[readings.length - 1] || {};
-  const alerts = [];
+  if (!Array.isArray(readings) || readings.length === 0) return [];
+  const latest = readings[readings.length - 1];
+  const alerts = alertableFindings(evaluateVitals(latest).findings).map((finding) => ({
+    type: 'abnormal_vital',
+    severity: finding.severity,
+    message: finding.message,
+    read: false,
+    meta: {
+      source: 'vitals',
+      field: finding.field,
+      value: finding.value,
+      unit: finding.unit,
+      reference: finding.reference,
+      recordedAt: latest.recordedAt || null,
+    },
+  }));
 
-  if (latest.glucose) {
+  for (const trend of analyzeTrends(readings).filter((item) => item.worsening)) {
     alerts.push({
-      type: 'abnormal_vital',
+      type: 'worsening_trend',
       severity: 'warning',
-      message: `Blood glucose is above the reference range at ${latest.glucose} mg/dL (reference 70-140 mg/dL).`,
+      message: `${trend.label} has moved further outside its application reference range by ${trend.changeInDeviation} ${trend.unit} across ${trend.dataPoints} readings.`,
       read: false,
-      meta: { field: 'glucose', value: latest.glucose, reference: '70-140 mg/dL', recordedAt: latest.recordedAt || null },
+      meta: {
+        source: 'trend-analysis',
+        field: trend.field,
+        first: trend.first,
+        latest: trend.latest,
+        changeInDeviation: trend.changeInDeviation,
+        slopePerDay: trend.slopePerDay,
+        dataPoints: trend.dataPoints,
+        windowStart: trend.windowStart,
+        windowEnd: trend.windowEnd,
+        reference: trend.reference,
+      },
     });
   }
-
-  alerts.push({
-    type: 'worsening_trend',
-    severity: 'warning',
-    message: 'Systolic blood pressure has risen steadily across the last 6 readings (about +2.2 mmHg per reading).',
-    read: false,
-    meta: { field: 'systolic', slopePerReading: 2.2, window: 'last 6 readings', recordedAt: latest.recordedAt || null },
-  });
-
-  alerts.push({
-    type: 'medicine_reminder',
-    severity: 'info',
-    message: 'Reminder: Metformin 500 mg is scheduled for 20:00 today.',
-    read: true,
-    meta: { medicineName: 'Metformin', dosage: '500 mg', time: '20:00' },
-  });
 
   return alerts;
 }

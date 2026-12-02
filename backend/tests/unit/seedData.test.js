@@ -150,19 +150,20 @@ test('the demo reminders use 08:00, 09:00 and 20:00 with history', () => {
   assert.equal(reminders[0].dosage, '500 mg');
 });
 
-test('the demo alerts cover three different types and severities', () => {
-  const alerts = buildDemoAlerts(buildDemoVitalsSeries(new Date('2026-12-01T10:00:00.000Z')));
+test('demo alert payloads are derived from observed abnormalities and dated trends', () => {
+  const readings = buildDemoVitalsSeries(new Date('2026-12-01T10:00:00.000Z'));
+  const alerts = buildDemoAlerts(readings);
 
-  assert.equal(alerts.length, 3);
-  assert.deepEqual(
-    alerts.map((alert) => alert.type).sort(),
-    ['abnormal_vital', 'medicine_reminder', 'worsening_trend']
-  );
+  assert.ok(alerts.length >= 2);
+  assert.ok(alerts.some((alert) => alert.type === 'abnormal_vital' && alert.meta.field === 'glucose' && alert.meta.value === readings.at(-1).glucose));
+  assert.ok(alerts.some((alert) => alert.type === 'worsening_trend' && alert.meta.field === 'systolic'));
   alerts.forEach((alert) => {
-    assert.ok(['info', 'warning', 'critical'].includes(alert.severity));
+    assert.ok(['abnormal_vital', 'worsening_trend'].includes(alert.type));
+    assert.ok(['warning', 'critical'].includes(alert.severity));
     assert.ok(alert.message.length > 10);
-    assert.equal(typeof alert.read, 'boolean');
+    assert.equal(alert.read, false);
   });
+  assert.deepEqual(buildDemoAlerts([]), []);
 });
 
 test('summariseParameters never invents values for an empty report', () => {

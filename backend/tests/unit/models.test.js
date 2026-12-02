@@ -134,13 +134,23 @@ test('Report stores extracted parameters with their status', () => {
       { parameter: 'Hemoglobin', value: '12.8', unit: 'g/dL', referenceRange: '12.0-15.5', status: 'normal' },
     ],
     aiSummary: 'Two values outside range.',
+    summary: 'Summary based on extracted parameters.',
+    processingStatus: 'processed',
+    mimeType: 'application/pdf',
+    storageKey: `${USER_ID}/private-report.pdf`,
+    fileSize: 128,
+    sha256: 'a'.repeat(64),
     rawTextExtract: 'DEMO REPORT',
   });
 
   assert.equal(report.validateSync(), undefined);
   assert.equal(report.extractedParameters.length, 2);
+  assert.equal('storageKey' in report.toJSON(), false);
+  assert.equal('sha256' in report.toJSON(), false);
 
   assert.ok(new Report({ ...report.toObject(), fileType: 'exe' }).validateSync().errors.fileType);
+  assert.ok(new Report({ ...report.toObject(), processingStatus: 'invented' }).validateSync().errors.processingStatus);
+  assert.ok(new Report({ ...report.toObject(), sha256: 'not-a-checksum' }).validateSync().errors.sha256);
 
   const badStatus = new Report({
     ...report.toObject(),
@@ -199,4 +209,11 @@ test('Alert restricts type, severity and message length', () => {
   assert.ok(new Alert({ ...alert.toObject(), type: 'earthquake' }).validateSync().errors.type);
   assert.ok(new Alert({ ...alert.toObject(), severity: 'apocalyptic' }).validateSync().errors.severity);
   assert.ok(new Alert({ ...alert.toObject(), message: 'x' }).validateSync().errors.message);
+});
+
+test('Alert schema has a partial unique owner-scoped idempotency index', () => {
+  const entry = Alert.schema.indexes().find(([keys]) => keys.user === 1 && keys['meta.dedupeKey'] === 1);
+  assert.ok(entry);
+  assert.equal(entry[1].unique, true);
+  assert.equal(entry[1].partialFilterExpression['meta.dedupeKey'].$type, 'string');
 });

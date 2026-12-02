@@ -118,6 +118,10 @@ function loadConfig(options = {}) {
   }
 
   const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const aiAssistantModel = (process.env.AI_ASSISTANT_MODEL || 'gemini-2.0-flash').trim();
+  if (!/^[a-zA-Z0-9._-]{1,100}$/.test(aiAssistantModel)) {
+    problems.push('AI_ASSISTANT_MODEL must be a simple model identifier.');
+  }
   const maxUploadMb = toInteger(process.env.MAX_UPLOAD_MB, 10);
   if (maxUploadMb < 1 || maxUploadMb > 50) {
     problems.push('MAX_UPLOAD_MB must be between 1 and 50.');
@@ -146,6 +150,7 @@ function loadConfig(options = {}) {
     clientOrigins: Object.freeze([...clientOrigins]),
     bcryptRounds,
     geminiApiKey,
+    aiAssistantModel,
     maxUploadMb,
     uploadDir: path.join(__dirname, '..', 'uploads'),
     /** Reverse-proxy hop count for express-rate-limit (0 = direct connections). */

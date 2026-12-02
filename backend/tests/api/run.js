@@ -10,12 +10,14 @@
  *
  * The suite starts the real Express server in-process against a dedicated test
  * database (TEST_MONGO_URI, default "<MONGO_URI>_test"), creates two throwaway
- * patients, exercises every Phase 2 endpoint - including cross-patient access
- * attempts and Socket.IO room isolation - and removes everything it created.
+ * patients, exercises Phase 2 and Phase 3 endpoints - including cross-patient
+ * isolation, uploads and reminder scheduling - and removes everything it created.
  */
 
 const path = require('node:path');
+const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
+const { safeEndpointLabel } = require('../../utils/safeEndpointLabel');
 
 // ---- environment must be prepared before any config module is loaded -------
 const TEST_PORT = Number(process.env.TEST_PORT || 7071);
@@ -64,23 +66,83 @@ async function api(method, requestPath, { token, body } = {}) {
   return { status: response.status, headers: response.headers, body: parsed, text };
 }
 
-async function waitForDatabase(timeoutMs = 40000) {
-  const deadline = Date.now() + timeoutMs;
-  let last = null;
+async function makePdfBuffer(text) {
+  const PDFDocument = require('pdfkit');
+  const document = new PDFDocument({ margin: 48 });
+  const chunks = [];
+  const completed = new Promise((resolve, reject) => {
+    document.on('data', (chunk) => chunks.push(chunk));
+    document.on('end', () => resolve(Buffer.concat(chunks)));
+    document.on('error', reject);
+  });
+  document.fontSize(12).text(text);
+  document.end();
+  return completed;
+}
 
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`${BASE}/api/health`);
-      const body = await response.json();
-      last = body;
-      if (body.database && body.database.connected) return body;
-    } catch (error) {
-      last = error.message;
+async function uploadFile(token, filename, buffer, contentType) {
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: contentType }), filename);
+  const response = await fetch(`${BASE}/api/reports`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    body: form,
+  });
+  const text = await response.text();
+  let body;
+  try { body = JSON.parse(text); } catch { body = text; }
+  return { status: response.status, headers: response.headers, body, text };
+}
+
+async function downloadFile(token, reportId) {
+  const response = await fetch(`${BASE}/api/reports/${reportId}/download`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
+}
+
+function databaseNameFromUri(uri) {
+  const parsed = new URL(uri);
+  const pathParts = parsed.pathname.split('/').filter(Boolean);
+  return pathParts.length ? decodeURIComponent(pathParts[pathParts.length - 1]) : '';
+}
+
+function uriWithDatabaseName(uri, name) {
+  const parsed = new URL(uri);
+  parsed.pathname = `/${encodeURIComponent(name)}`;
+  return parsed.toString();
+}
+
+function getDedicatedTestDatabase() {
+  if (process.env.TEST_MONGO_URI) {
+    const uri = process.env.TEST_MONGO_URI;
+    const name = databaseNameFromUri(uri);
+    if (!name.endsWith('_test')) {
+      throw new Error('TEST_MONGO_URI must point to a dedicated database whose name ends with _test.');
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    return { uri, name };
   }
 
-  throw new Error(`MongoDB did not become available. Last health report: ${JSON.stringify(last)}`);
+  const baseUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/vitalsense_db';
+  const baseName = databaseNameFromUri(baseUri) || 'vitalsense_db';
+  const name = `${baseName}_test`;
+  return { uri: uriWithDatabaseName(baseUri, name), name };
+}
+
+async function waitForDatabase(databasePromise) {
+  // The server already owns a bounded MongoDB retry loop. Wait for that result
+  // instead of polling health for another 40 seconds after all retries fail.
+  const connection = await databasePromise;
+  if (!connection.connected) {
+    throw new Error(`MongoDB did not become available after ${connection.attempts} connection attempt(s).`);
+  }
+
+  const response = await fetch(`${BASE}/api/health`);
+  const health = await response.json();
+  if (!health.database || !health.database.connected) {
+    throw new Error(`MongoDB connection was not reflected by the health endpoint: ${JSON.stringify(health.database || null)}`);
+  }
+  return health;
 }
 
 async function main() {
@@ -88,9 +150,16 @@ async function main() {
   console.log(' VitalSense backend - integration tests (requires MongoDB)');
   console.log('='.repeat(78));
 
+  // Load .env without validating/caching configuration yet, choose an isolated
+  // test database, and override MONGO_URI before the server or models are
+  // imported. Several server dependencies read configuration at module load.
+  const { loadConfig } = require('../../config/env');
+  const testDatabase = getDedicatedTestDatabase();
+  process.env.MONGO_URI = testDatabase.uri;
+  const config = loadConfig({ force: true });
+
   const { startServer } = require('../../server');
   const { disconnectDatabase } = require('../../config/db');
-  const { loadConfig } = require('../../config/env');
   const User = require('../../models/User');
   const Vitals = require('../../models/Vitals');
   const Prediction = require('../../models/Prediction');
@@ -98,18 +167,15 @@ async function main() {
   const Reminder = require('../../models/Reminder');
   const Alert = require('../../models/Alert');
   const { io } = require('socket.io-client');
+  const { processVitalsReading } = require('../../services/alertEngine');
 
-  // Point the suite at a dedicated test database so developer data is untouched.
-  const baseUri = process.env.TEST_MONGO_URI || process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/vitalsense_db';
-  process.env.MONGO_URI = process.env.TEST_MONGO_URI || `${baseUri.replace(/\/$/, '')}_test`;
-
-  const config = loadConfig({ force: true });
-  console.log(`  database   : ${config.mongoUri}`);
+  // Only print the database name; never expose credentials from a local URI.
+  console.log(`  database   : ${testDatabase.name} (dedicated test database)`);
   console.log(`  api        : ${BASE}`);
-  console.log(`  ml service : ${config.mlServiceUrl}`);
+  console.log(`  ml service : ${safeEndpointLabel(config.mlServiceUrl)}`);
 
-  const server = await startServer({ database: { maxAttempts: 8, delayMs: 1000 } });
-  const health = await waitForDatabase();
+  const server = await startServer({ database: { maxAttempts: 8, delayMs: 1000 }, reminderSchedulerEnabled: false });
+  const health = await waitForDatabase(server.databasePromise);
 
   const suffix = randomUUID().slice(0, 8);
   const userA = {
@@ -135,6 +201,8 @@ async function main() {
   let idA = null;
   let idB = null;
   let createdAlertId = null;
+  let createdReportId = null;
+  let createdReminderId = null;
   let socketClientA = null;
   let socketClientB = null;
 
@@ -222,11 +290,15 @@ async function main() {
 
     // --- vitals -------------------------------------------------------------
     section('[4] Vitals');
+    const readingClock = Date.now();
     const readings = [
       { systolic: 122, diastolic: 78, glucose: 102, heartRate: 74, spo2: 98, temperature: 98.2, height: 158, weight: 68, symptoms: [] },
       { systolic: 131, diastolic: 82, glucose: 118, heartRate: 79, spo2: 97.2, temperature: 98.6, height: 158, weight: 68.8, symptoms: ['fatigue'] },
       { systolic: 144, diastolic: 88, glucose: 147, heartRate: 86, spo2: 95.4, temperature: 99.1, height: 158, weight: 70.2, symptoms: ['fatigue', 'increased_thirst'] },
-    ];
+    ].map((reading, index) => ({
+      ...reading,
+      recordedAt: new Date(readingClock - (2 - index) * 24 * 60 * 60 * 1000).toISOString(),
+    }));
 
     const created = [];
     for (const reading of readings) {
@@ -269,6 +341,19 @@ async function main() {
     const trends = await api('GET', '/api/vitals/trends?days=30', { token: tokenA });
     check(trends.status === 200 && trends.body.points.length === 3, 'trends returns one point per reading');
     check(trends.body.statistics.systolic.latest === 144 && trends.body.statistics.systolic.change === 22, 'trend statistics computed', JSON.stringify(trends.body.statistics.systolic));
+    check(trends.body.worseningTrends.some((item) => item.field === 'systolic'), 'worsening systolic trend is surfaced from timed readings');
+    check(created[2].body.alertProcessing.status === 'complete' && created[2].body.alertProcessing.created >= 2, 'alert engine persists abnormal-value alerts');
+    const storedLastReading = await Vitals.findById(created[2].body.reading._id);
+    const alertCountBeforeRetry = await Alert.countDocuments({ user: idA });
+    const repeatedAlertWork = await processVitalsReading({
+      userId: idA,
+      reading: storedLastReading,
+      emitHealthAlert: server.app.locals.emitHealthAlert,
+    });
+    check(
+      repeatedAlertWork.alerts.length === 0 && (await Alert.countDocuments({ user: idA })) === alertCountBeforeRetry,
+      'reprocessing the same reading is idempotent in MongoDB'
+    );
 
     const csv = await api('GET', '/api/vitals/export/csv', { token: tokenA });
     check(csv.status === 200, 'CSV export -> 200', String(csv.status));
@@ -276,8 +361,39 @@ async function main() {
     check(/attachment/.test(csv.headers.get('content-disposition') || ''), 'CSV export sets Content-Disposition');
     check(typeof csv.text === 'string' && csv.text.split('\n').length >= 4, 'CSV contains a header plus 3 rows');
 
+    // --- model-backed predictions ------------------------------------------
+    section('[5] Predictions');
+    const predictionRun = await api('POST', '/api/predictions/run', { token: tokenA, body: {} });
+    if (health.mlService.readyForPredictions) {
+      check(predictionRun.status === 201, 'POST /api/predictions/run -> 201 with loaded ML models', String(predictionRun.status));
+      const predictions = Array.isArray(predictionRun.body.predictions) ? predictionRun.body.predictions : [];
+      const probabilities = predictions.map((prediction) => prediction.probability);
+      const validProbabilities = probabilities.length === 2 && probabilities.every((value) => Number.isFinite(value) && value >= 0 && value <= 100);
+      check(validProbabilities, 'both model outputs contain real finite probabilities in [0,100]');
+      if (validProbabilities) {
+        const expectedScore = Math.round(Math.max(...probabilities) * 10) / 10;
+        check(predictionRun.body.healthRiskScore === expectedScore, 'overall score is derived from the higher model probability', String(predictionRun.body.healthRiskScore));
+      }
+      check(predictions.map((prediction) => prediction.diseaseKey).sort().join(',') === 'diabetes,heart_disease', 'prediction batch contains both disease models');
+      const persistedPredictions = await Prediction.find({ user: idA, batchId: predictionRun.body.batchId }).lean();
+      check(persistedPredictions.length === 2, 'both model results are persisted under one batch id', String(persistedPredictions.length));
+      const updatedRisk = await User.findById(idA).select('latestRiskScore latestRiskCategory').lean();
+      check(updatedRisk.latestRiskScore === predictionRun.body.healthRiskScore && updatedRisk.latestRiskCategory === predictionRun.body.healthRiskCategory, 'patient latest-risk fields are updated from the stored batch');
+      const latestPrediction = await api('GET', '/api/predictions/latest', { token: tokenA });
+      check(latestPrediction.status === 200 && latestPrediction.body.batch.batchId === predictionRun.body.batchId, 'GET /api/predictions/latest groups the newest batch');
+      const predictionHistory = await api('GET', '/api/predictions?limit=10', { token: tokenA });
+      check(predictionHistory.status === 200 && predictionHistory.body.count === 2, 'GET /api/predictions returns persisted model outputs');
+      const predictionBatch = await api('GET', `/api/predictions/${predictionRun.body.batchId}`, { token: tokenA });
+      check(predictionBatch.status === 200 && predictionBatch.body.batch.predictions.length === 2, 'GET /api/predictions/:batchId returns the owner batch');
+      const foreignBatch = await api('GET', `/api/predictions/${predictionRun.body.batchId}`, { token: tokenB });
+      check(foreignBatch.status === 404, 'another patient cannot retrieve a prediction batch');
+    } else {
+      check([502, 503].includes(predictionRun.status), 'unavailable ML service returns 502/503 rather than a fabricated score', String(predictionRun.status));
+      check(await Prediction.countDocuments({ user: idA }) === 0, 'no prediction is persisted without ready ML models');
+    }
+
     // --- patient isolation --------------------------------------------------
-    section('[5] Patient isolation');
+    section('[6] Patient isolation');
     const readingB = await api('POST', '/api/vitals', { token: tokenB, body: { systolic: 118, glucose: 92, heartRate: 70 } });
     check(readingB.status === 201, 'patient B records a reading');
 
@@ -290,7 +406,8 @@ async function main() {
     check(profileAasB.body.user.email === userB.email, 'patient B cannot read patient A profile');
 
     // --- alerts -------------------------------------------------------------
-    section('[6] Alerts');
+    section('[7] Alerts');
+    const engineAlertCount = await Alert.countDocuments({ user: idA });
     const alertDoc = await Alert.create({
       user: idA,
       type: 'abnormal_vital',
@@ -301,8 +418,8 @@ async function main() {
     createdAlertId = String(alertDoc._id);
 
     const alertsA = await api('GET', '/api/alerts', { token: tokenA });
-    check(alertsA.status === 200 && alertsA.body.count === 1, 'GET /api/alerts returns the alert', String(alertsA.body.count));
-    check(alertsA.body.unreadCount === 1, 'unread count is reported', String(alertsA.body.unreadCount));
+    check(alertsA.status === 200 && alertsA.body.count === engineAlertCount + 1, 'GET /api/alerts returns persisted engine alerts and the manually-created alert', String(alertsA.body.count));
+    check(alertsA.body.unreadCount === engineAlertCount + 1, 'unread count includes persisted engine alerts', String(alertsA.body.unreadCount));
 
     const alertsB = await api('GET', '/api/alerts', { token: tokenB });
     check(alertsB.body.count === 0, 'patient B sees none of patient A alerts');
@@ -319,9 +436,10 @@ async function main() {
     const invalidId = await api('PUT', '/api/alerts/not-an-id/read', { token: tokenA });
     check(invalidId.status === 400, 'invalid alert id -> 400', String(invalidId.status));
 
-    const secondAlert = await Alert.create({ user: idA, type: 'medicine_reminder', severity: 'info', message: 'Reminder: Metformin 500 mg at 20:00.' });
+    await Alert.create({ user: idA, type: 'medicine_reminder', severity: 'info', message: 'Reminder: Metformin 500 mg at 20:00.' });
+    const unreadBeforeAll = await Alert.countDocuments({ user: idA, read: false });
     const readAll = await api('PUT', '/api/alerts/read-all', { token: tokenA });
-    check(readAll.status === 200 && readAll.body.modifiedCount === 1, 'mark-all-read updates the unread alerts', JSON.stringify(readAll.body));
+    check(readAll.status === 200 && readAll.body.modifiedCount === unreadBeforeAll, 'mark-all-read updates every unread alert', JSON.stringify(readAll.body));
 
     const filtered = await api('GET', '/api/alerts?severity=info', { token: tokenA });
     check(filtered.body.count === 1 && filtered.body.alerts[0].type === 'medicine_reminder', 'severity filter works');
@@ -329,8 +447,14 @@ async function main() {
     const unreadFilter = await api('GET', '/api/alerts?unread=true', { token: tokenA });
     check(unreadFilter.body.count === 0, 'unread filter works after mark-all-read');
 
+    const alertIndexes = await Alert.collection.indexes();
+    check(
+      alertIndexes.some((index) => index.unique === true && index.partialFilterExpression && index.partialFilterExpression['meta.dedupeKey']?.$type === 'string' && index.key && index.key.user && index.key['meta.dedupeKey']),
+      'alert model has an owner-scoped partial idempotency index'
+    );
+
     // --- socket.io ----------------------------------------------------------
-    section('[7] Socket.IO delivery');
+    section('[8] Socket.IO delivery');
     const connectSocket = (token) =>
       new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('socket connect timeout')), 10000);
@@ -368,8 +492,118 @@ async function main() {
     const rejectedSocket = await connectSocket('invalid-token').catch((error) => error);
     check(rejectedSocket instanceof Error, 'socket with an invalid token is rejected', String(rejectedSocket.message || rejectedSocket));
 
+    // --- reports ------------------------------------------------------------
+    section('[9] Reports');
+    const reportPdf = await makePdfBuffer([
+      'Laboratory Report',
+      'Patient: Test Patient A',
+      'Fasting glucose: 168 mg/dL (Reference: 70-99 mg/dL) H',
+      'HbA1c: 7.2% (Reference: 4.0-5.6%) H',
+      'Total cholesterol: 182 mg/dL (Reference: < 200 mg/dL) N',
+    ].join('\n'));
+    const uploadedReport = await uploadFile(tokenA, 'phase3-lab-report.pdf', reportPdf, 'application/pdf');
+    check(uploadedReport.status === 201, 'upload authenticated PDF report -> 201', String(uploadedReport.status));
+    createdReportId = uploadedReport.body.report && uploadedReport.body.report._id;
+    const extracted = uploadedReport.body.report && uploadedReport.body.report.extractedParameters;
+    check(uploadedReport.body.report && uploadedReport.body.report.processingStatus === 'processed', 'report processor marks textual PDF extraction processed');
+    check(Array.isArray(extracted) && extracted.some((measurement) => measurement.parameter === 'Fasting glucose' && measurement.value === '168' && measurement.unit === 'mg/dL' && measurement.status === 'high'), 'report processor extracts and classifies printed glucose');
+    check(Array.isArray(extracted) && extracted.some((measurement) => measurement.parameter === 'HbA1c' && measurement.value === '7.2' && measurement.unit === '%' && measurement.status === 'high'), 'report processor extracts and classifies printed A1c');
+
+    const reportsA = await api('GET', '/api/reports', { token: tokenA });
+    check(reportsA.status === 200 && reportsA.body.reports.length === 1, 'GET /api/reports returns the owner report');
+    const reportDetail = await api('GET', `/api/reports/${createdReportId}`, { token: tokenA });
+    check(reportDetail.status === 200 && reportDetail.body.report.extractedParameters.length >= 2, 'GET /api/reports/:id returns persisted extracted values');
+    const reportForB = await api('GET', `/api/reports/${createdReportId}`, { token: tokenB });
+    check(reportForB.status === 404, 'another patient cannot retrieve a report');
+    const downloadedReport = await downloadFile(tokenA, createdReportId);
+    check(downloadedReport.status === 200 && downloadedReport.body.equals(reportPdf), 'report download returns original PDF bytes');
+    check((downloadedReport.headers.get('content-type') || '').includes('application/pdf'), 'report download has the PDF media type');
+    const invalidPdf = await uploadFile(tokenA, 'not-a-pdf.pdf', Buffer.from('not a PDF'), 'application/pdf');
+    check(invalidPdf.status === 415, 'PDF with invalid signature is rejected -> 415', String(invalidPdf.status));
+    const foreignDelete = await api('DELETE', `/api/reports/${createdReportId}`, { token: tokenB });
+    check(foreignDelete.status === 404, 'another patient cannot delete a report');
+    const ownerDelete = await api('DELETE', `/api/reports/${createdReportId}`, { token: tokenA });
+    check(ownerDelete.status === 200 && ownerDelete.body.deleted === true, 'owner deletes the report and private file');
+    createdReportId = null;
+
+    // --- reminders ----------------------------------------------------------
+    section('[10] Reminders');
+    const scheduleNow = new Date();
+    const scheduledTime = `${String(scheduleNow.getHours()).padStart(2, '0')}:${String(scheduleNow.getMinutes()).padStart(2, '0')}`;
+    const reminderInput = {
+      medicineName: 'Metformin',
+      dosage: '500 mg',
+      frequency: 'once_daily',
+      reminderTimes: [scheduledTime],
+      startDate: scheduleNow.toISOString(),
+      endDate: new Date(scheduleNow.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+    const reminderCreated = await api('POST', '/api/reminders', { token: tokenA, body: reminderInput });
+    check(reminderCreated.status === 201, 'create medication reminder -> 201', String(reminderCreated.status));
+    createdReminderId = reminderCreated.body.reminder && reminderCreated.body.reminder._id;
+    const reminderId = createdReminderId;
+    const remindersA = await api('GET', '/api/reminders', { token: tokenA });
+    check(remindersA.status === 200 && remindersA.body.reminders.some((reminder) => reminder._id === reminderId), 'GET /api/reminders persists the owner reminder');
+    const reminderForB = await api('GET', `/api/reminders/${reminderId}`, { token: tokenB });
+    check(reminderForB.status === 404, 'another patient cannot retrieve a reminder');
+    const invalidReminderDate = await api('PUT', `/api/reminders/${reminderId}`, {
+      token: tokenA,
+      body: { startDate: new Date(new Date(reminderInput.endDate).getTime() + 24 * 60 * 60 * 1000).toISOString() },
+    });
+    check(invalidReminderDate.status === 400, 'reminder update rejects a start date later than the stored end date');
+    const invalidReminder = await api('POST', '/api/reminders', {
+      token: tokenA,
+      body: { ...reminderInput, frequency: 'custom', reminderTimes: [] },
+    });
+    check(invalidReminder.status === 400, 'invalid reminder frequency payload -> 400', String(invalidReminder.status));
+
+    const schedulerResult = await server.reminderScheduler.runOnce(scheduleNow);
+    check(schedulerResult.scheduled >= 1, 'cron scheduler persists the due dose for the current slot', String(schedulerResult.scheduled));
+    const scheduledReminder = await api('GET', `/api/reminders/${reminderId}`, { token: tokenA });
+    const scheduledDose = scheduledReminder.body.reminder.history.find((entry) => entry.status === 'pending');
+    check(Boolean(scheduledDose), 'scheduler stores a pending dose in reminder history');
+    const scheduledFor = scheduledDose ? scheduledDose.scheduledFor : undefined;
+    const doseTaken = await api('POST', `/api/reminders/${reminderId}/doses`, {
+      token: tokenA,
+      body: { scheduledFor, status: 'taken' },
+    });
+    check(doseTaken.status === 200 && doseTaken.body.dose.status === 'taken', 'owner records a taken dose -> 200', String(doseTaken.status));
+    const duplicateDose = await api('POST', `/api/reminders/${reminderId}/doses`, {
+      token: tokenA,
+      body: { scheduledFor, status: 'taken' },
+    });
+    check(duplicateDose.status === 409, 'a second final dose status is rejected rather than duplicated', String(duplicateDose.status));
+    const reminderAfterDose = await api('GET', `/api/reminders/${reminderId}`, { token: tokenA });
+    check(reminderAfterDose.body.reminder.history.length === 1, 'only one dose record persisted for the scheduled time');
+    const reminderForForeignDose = await api('POST', `/api/reminders/${reminderId}/doses`, {
+      token: tokenB,
+      body: { scheduledFor, status: 'taken' },
+    });
+    check(reminderForForeignDose.status === 404, 'another patient cannot record a reminder dose');
+    const deletedReminder = await api('DELETE', `/api/reminders/${reminderId}`, { token: tokenA });
+    check(deletedReminder.status === 200 && deletedReminder.body.deactivated === true, 'owner deactivates medication reminder -> 200', String(deletedReminder.status));
+    createdReminderId = null;
+
+    // --- assistant ----------------------------------------------------------
+    section('[11] Assistant');
+    const assistantStatus = await api('GET', '/api/assistant/status', { token: tokenA });
+    check(assistantStatus.status === 200 && assistantStatus.body.available === Boolean(config.geminiApiKey), 'assistant status reflects whether a provider key is configured');
+    if (!config.geminiApiKey) {
+      const generalChat = await api('POST', '/api/assistant/chat', {
+        token: tokenA,
+        body: { message: 'What does blood pressure measure?' },
+      });
+      check(generalChat.status === 200 && generalChat.body.available === false && generalChat.body.fallback === true, 'unconfigured assistant returns an honest fallback');
+      check(generalChat.body.healthContextIncluded === false, 'health context is omitted unless explicitly requested');
+      const contextualChat = await api('POST', '/api/assistant/chat', {
+        token: tokenA,
+        body: { message: 'Summarize my latest readings.', includeHealthContext: true },
+      });
+      check(contextualChat.status === 200 && contextualChat.body.healthContextIncluded === true, 'patient context loads only after explicit opt-in');
+    }
+
     // --- errors -------------------------------------------------------------
-    section('[8] Error handling');
+    section('[12] Error handling');
     const notFound = await api('GET', '/api/nope');
     check(notFound.status === 404 && notFound.body.success === false, 'unknown route -> 404 JSON');
     const unauthorized = await api('GET', '/api/vitals/latest');
@@ -381,6 +615,9 @@ async function main() {
 
     try {
       if (idA) {
+        // Upload storage is private per patient; remove only this throwaway
+        // account's generated files, including when an earlier assertion failed.
+        await fs.rm(path.join(config.uploadDir, String(idA)), { recursive: true, force: true });
         await Promise.all([
           Vitals.deleteMany({ user: idA }),
           Prediction.deleteMany({ user: idA }),
@@ -405,6 +642,7 @@ async function main() {
     }
 
     try {
+      server.reminderScheduler.stop();
       await server.socket.close();
       await new Promise((resolve) => server.httpServer.close(() => resolve()));
       await disconnectDatabase();

@@ -6,7 +6,7 @@
 
 const mongoose = require('mongoose');
 
-const { REPORT_FILE_TYPES, REPORT_PARAMETER_STATUSES } = require('../config/constants');
+const { REPORT_FILE_TYPES, REPORT_MIME_TYPES, REPORT_PROCESSING_STATUSES, REPORT_PARAMETER_STATUSES } = require('../config/constants');
 
 const extractedParameterSchema = new mongoose.Schema(
   {
@@ -42,7 +42,24 @@ const reportSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    mimeType: { type: String, enum: REPORT_MIME_TYPES, default: null },
+    storageKey: { type: String, trim: true, maxlength: 255, default: '' },
+    fileSize: { type: Number, min: 0, max: 50 * 1024 * 1024, default: null },
+    sha256: {
+      type: String,
+      default: '',
+      validate: {
+        validator: (value) => !value || /^[a-f0-9]{64}$/i.test(value),
+        message: 'File checksum must be a SHA-256 digest.',
+      },
+    },
+    processingStatus: {
+      type: String,
+      enum: { values: REPORT_PROCESSING_STATUSES, message: '{VALUE} is not a valid processing status' },
+      default: 'processed',
+    },
     extractedParameters: { type: [extractedParameterSchema], default: [] },
+    summary: { type: String, trim: true, maxlength: [8000, 'Summary is too long'], default: '' },
     aiSummary: { type: String, trim: true, maxlength: [8000, 'Summary is too long'], default: '' },
     rawTextExtract: { type: String, trim: true, maxlength: [200000, 'Extracted text is too long'], default: '' },
   },
@@ -51,6 +68,8 @@ const reportSchema = new mongoose.Schema(
     toJSON: {
       transform: (_doc, ret) => {
         delete ret.__v;
+        delete ret.storageKey;
+        delete ret.sha256;
         return ret;
       },
     },

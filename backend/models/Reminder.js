@@ -12,6 +12,12 @@ const mongoose = require('mongoose');
 const { REMINDER_FREQUENCIES, REMINDER_STATUSES } = require('../config/constants');
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const FREQUENCY_TIME_COUNTS = Object.freeze({
+  once_daily: 1,
+  twice_daily: 2,
+  three_times_daily: 3,
+  as_needed: 0,
+});
 
 const historySchema = new mongoose.Schema(
   {
@@ -61,17 +67,26 @@ const reminderSchema = new mongoose.Schema(
       type: [String],
       required: [true, 'At least one reminder time is required'],
       validate: {
-        validator: (times) =>
-          Array.isArray(times) &&
-          times.length > 0 &&
-          times.length <= 6 &&
-          times.every((time) => TIME_PATTERN.test(time)),
-        message: 'Reminder times must be 1-6 "HH:MM" strings (24h)',
+        validator: function validateReminderTimes(times) {
+          if (!Array.isArray(times) || times.length > 6 || !times.every((time) => TIME_PATTERN.test(time))) return false;
+          const expected = FREQUENCY_TIME_COUNTS[this.frequency];
+          return Number.isInteger(expected) && times.length === expected;
+        },
+        message: 'Reminder times must match the frequency (HH:MM, 24-hour format); as-needed reminders have no fixed times.',
       },
       default: [],
     },
     startDate: { type: Date, required: [true, 'A start date is required'] },
-    endDate: { type: Date, default: null },
+    endDate: {
+      type: Date,
+      default: null,
+      validate: {
+        validator: function endDateIsNotBeforeStart(value) {
+          return !value || !this.startDate || value >= this.startDate;
+        },
+        message: 'End date must be on or after the start date.',
+      },
+    },
     active: { type: Boolean, default: true },
     history: { type: [historySchema], default: [] },
   },
@@ -98,5 +113,6 @@ reminderSchema.methods.lastDose = function lastDose() {
 };
 
 reminderSchema.statics.TIME_PATTERN = TIME_PATTERN;
+reminderSchema.statics.FREQUENCY_TIME_COUNTS = FREQUENCY_TIME_COUNTS;
 
 module.exports = mongoose.model('Reminder', reminderSchema);

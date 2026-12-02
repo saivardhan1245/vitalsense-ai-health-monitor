@@ -42,8 +42,10 @@ Copy `.env.example` to `.env`. Every variable has a safe local default:
 | `MONGO_URI` | — | **required**, `mongodb://` or `mongodb+srv://` |
 | `JWT_SECRET` | — | **required**, ≥ 16 chars |
 | `JWT_EXPIRES_IN` | `7d` | |
-| `ML_SERVICE_URL` | `http://127.0.0.1:9100` | Python/Flask ML service |
-| `GEMINI_API_KEY` | *(empty)* | optional; empty = AI features return friendly fallbacks |
+| `ML_SERVICE_URL` | `http://127.0.0.1:9100` | Python/Flask ML service; predictions fail honestly if unavailable |
+| `GEMINI_API_KEY` | *(empty)* | optional assistant provider key; empty = explicit unavailable response |
+| `AI_ASSISTANT_MODEL` | `gemini-2.0-flash` | validated Gemini model identifier |
+| `MAX_UPLOAD_MB` | `10` | maximum report upload size (1-50 MiB) |
 | `CLIENT_URL` | `http://localhost:4321,...` | CORS allow-list (comma separated) |
 | `BCRYPT_ROUNDS` | `12` | password hashing cost |
 | `TRUST_PROXY` | `0` | set `1` behind a reverse proxy so rate limits see real client IPs |
@@ -75,12 +77,60 @@ All responses are JSON. Errors share one shape:
 | GET | `/api/vitals/latest` | Bearer | most recent reading + abnormality findings |
 | GET | `/api/vitals/trends?days=&metric=` | Bearer | chart series + per-metric statistics |
 | GET | `/api/vitals/export/csv` | Bearer | CSV download (`Content-Disposition: attachment`) |
-| GET | `/api/alerts?limit=&severity=&unread=` | Bearer | alert history + `unreadCount` |
+| GET | `/api/alerts?limit=&severity=&unread=` | Bearer | persisted alert history + unread counts |
 | PUT | `/api/alerts/:id/read` | Bearer | mark one alert read (404 for other patients' alerts) |
 | PUT | `/api/alerts/read-all` | Bearer | mark every unread alert read |
+| POST | `/api/predictions/run` | Bearer | call both real ML models, persist their outputs, derive the overall score |
+| GET | `/api/predictions` | Bearer | owner-scoped prediction history |
+| GET | `/api/predictions/latest` | Bearer | latest saved model batch |
+| GET | `/api/predictions/:batchId` | Bearer | retrieve one owner-scoped prediction batch |
+| POST | `/api/reports` | Bearer | upload a PDF/PNG/JPG as multipart field `file` |
+| GET | `/api/reports?limit=&processingStatus=` | Bearer | list report metadata and extracted values |
+| GET | `/api/reports/:id` | Bearer | report details (owner only) |
+| GET | `/api/reports/:id/download` | Bearer | stream the private original file |
+| DELETE | `/api/reports/:id` | Bearer | delete report metadata and its private file |
+| GET/POST | `/api/reminders` | Bearer | list/create medication schedules |
+| GET/PUT/DELETE | `/api/reminders/:id` | Bearer | read/update/deactivate an owner schedule |
+| POST | `/api/reminders/:id/doses` | Bearer | mark one scheduled dose taken or missed |
+| GET | `/api/assistant/status` | Bearer | report whether the optional assistant is configured |
+| POST | `/api/assistant/chat` | Bearer | request educational information; health context is opt-in |
 
 Authentication uses `Authorization: Bearer <jwt>`; tokens expire after
 `JWT_EXPIRES_IN` (7 days by default).
+
+### Phase 3 behavior and data handling
+
+* **Prediction and overall risk**: `POST /api/predictions/run` calls the Python
+  service for both diseases and persists the returned probabilities, model
+  names, factors, feature importance and input snapshot. The overall score is
+  the higher of the two real probabilities (not a separate fabricated model).
+  Categories use the same 35% / 70% thresholds as the ML service. If the service
+  is unavailable or not ready, the endpoint returns an error and writes no score.
+* **Trends and alerts**: readings are analyzed against the configured reference
+  ranges using a least-squares slope over elapsed time. A worsening signal needs
+  at least three dated observations spanning a day, a value outside range and a
+  change above the metric noise floor. Alerts are stored before being pushed to
+  the owner's Socket.IO room. A partial unique index on owner plus deduplication
+  key prevents duplicate alert writes across retries and concurrent workers.
+* **Reports**: upload one bounded PDF, PNG or JPG file as `multipart/form-data`
+  using field `file`. The server checks file signatures and size, stores it under
+  a generated private key in `backend/uploads`, and scopes retrieval/deletion to
+  the owner. Text-based PDFs are parsed for explicit values and the ranges/flags
+  printed in the document. Missing values are not inferred; images are stored
+  without OCR, and scanned PDFs may produce no extracted text. File-system
+  storage is local to the API instance; deploy shared/private object storage if
+  multiple API instances need to serve the same uploads.
+* **Reminders**: frequencies are `once_daily`, `twice_daily`, `three_times_daily`
+  or `as_needed`; fixed schedules require the matching number of unique `HH:MM`
+  times. The cron worker runs each minute using the server's local timezone,
+  creates dose history idempotently, retries idempotent due alerts, and marks
+  unanswered doses missed after two hours. End dates are inclusive. A dose status
+  can be finalized once as `taken` or `missed`; reminder deletion is a soft
+  deactivation that preserves dose history.
+* **Assistant**: the Gemini-backed educational endpoint is optional. Without a
+  configured key it reports that no response was generated. Patient context is
+  read from owner-scoped records only when `includeHealthContext: true` is sent;
+  assistant output is not a diagnosis or prescription.
 
 ### Socket.IO
 
@@ -106,10 +156,10 @@ server.js               bootstrap: env → app → http server → socket.io →
 ├── middleware/         auth (JWT + requireDatabase) · validators · validateRequest
 │                       security (helmet + CORS allow-list) · rateLimiter · errorHandler
 ├── models/             User · Vitals · Prediction · Report · Reminder · Alert
-├── controllers/        auth · profile · vitals · alerts · health   (HTTP layer only)
-├── services/           mlService (Flask client: health, metrics, predictAll)
+├── controllers/        auth · profile · vitals · alerts · predictions · reports · reminders · assistant
+├── services/           mlService · riskScoring · alertEngine · reminderScheduler · reportProcessor · assistantService
 ├── routes/             one router per resource, mounted in routes/index.js
-└── utils/              ApiError · asyncHandler · jwt · bmi · vitalRanges · csv · mlFeatures · seedData
+└── utils/              ApiError · asyncHandler · jwt · bmi · vitalRanges · trendAnalysis · csv · mlFeatures · seedData
 ```
 
 Request flow: `rate limiter → body parser → validation middleware (sanitized
@@ -126,8 +176,8 @@ controller → model (always scoped to req.user.id)`.
   `toJSON`/`toObject`, never logged.
 * **Headers**: Helmet (`X-Frame-Options: DENY`, `nosniff`, no-referrer, …).
 * **CORS**: allow-list from `CLIENT_URL`; other origins get 403.
-* **Rate limits**: 200/15 min on `/api/auth`, 600/15 min on `/api`.
-* **Body limit**: 1 MB JSON → 413 above that.
+* **Rate limits**: 200/15 min on `/api/auth`, 600/15 min on `/api`, and 30/15 min on `/api/assistant/chat`.
+* **Body/upload limits**: 1 MB JSON → 413 above that; report uploads use `MAX_UPLOAD_MB` (10 MiB by default).
 * **Secrets**: only in `.env` (git-ignored); nothing is hard-coded.
 
 ## Data isolation model

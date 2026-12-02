@@ -8,7 +8,8 @@
  *   3. attach Socket.IO to the same HTTP server
  *   4. start listening (the API boots even if MongoDB is still starting -
  *      database routes answer 503 until the connection is live)
- *   5. connect to MongoDB with retries
+ *   5. start the idempotent reminder cron worker
+ *   6. connect to MongoDB with retries
  *
  * Run with:  npm run dev   (nodemon)   or   npm start
  */
@@ -23,6 +24,8 @@ const { helmetMiddleware, corsMiddleware } = require('./middleware/security');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { createSocketServer } = require('./socket');
+const { createReminderScheduler } = require('./services/reminderScheduler');
+const { safeEndpointLabel } = require('./utils/safeEndpointLabel');
 
 const PACKAGE_VERSION = require('./package.json').version;
 
@@ -94,7 +97,7 @@ async function connectWithRetry(uri, { maxAttempts, delayMs } = {}) {
   return { connected: false, attempts };
 }
 
-/** Start the HTTP server + Socket.IO and begin connecting to MongoDB. */
+/** Start HTTP + Socket.IO, the reminder cron worker, and MongoDB retries. */
 async function startServer(options = {}) {
   const config = loadConfig();
   attachConnectionLogging();
@@ -102,6 +105,9 @@ async function startServer(options = {}) {
   const app = options.app || createApp();
   const httpServer = http.createServer(app);
   const socket = createSocketServer(httpServer);
+  const emitHealthAlert = (userId, alert) => socket.emitToUser(userId, 'health_alert', alert);
+  app.locals.emitHealthAlert = emitHealthAlert;
+  const reminderScheduler = createReminderScheduler({ emitHealthAlert });
 
   await new Promise((resolve, reject) => {
     const onError = (error) => {
@@ -115,11 +121,13 @@ async function startServer(options = {}) {
     });
   });
 
+  if (options.reminderSchedulerEnabled !== false) reminderScheduler.start();
+
   console.log(
     `[server] VitalSense API v${PACKAGE_VERSION} listening on http://${config.host}:${config.port} (${config.nodeEnv})`
   );
   console.log(`[server] CORS allowed origins: ${config.clientOrigins.join(', ')}`);
-  console.log(`[server] ML service: ${config.mlServiceUrl}`);
+  console.log(`[server] ML service: ${safeEndpointLabel(config.mlServiceUrl)}`);
 
   // Non-blocking: the API is usable (and /api/health informative) even while
   // MongoDB is still starting up.
@@ -133,6 +141,7 @@ async function startServer(options = {}) {
   const shutdown = async (signal) => {
     console.log(`\n[server] ${signal} received - shutting down...`);
     try {
+      reminderScheduler.stop();
       await socket.close();
       await new Promise((resolve) => httpServer.close(() => resolve()));
       await disconnectDatabase();
@@ -145,7 +154,7 @@ async function startServer(options = {}) {
   process.on('SIGINT', () => { void shutdown('SIGINT'); });
   process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
 
-  return { app, httpServer, socket, config, databasePromise, getDatabaseStatus };
+  return { app, httpServer, socket, reminderScheduler, config, databasePromise, getDatabaseStatus };
 }
 
 if (require.main === module) {

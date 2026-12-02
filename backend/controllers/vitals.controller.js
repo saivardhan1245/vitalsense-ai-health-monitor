@@ -9,6 +9,8 @@
 const Vitals = require('../models/Vitals');
 const { LIMITS, SYMPTOM_KEYS } = require('../config/constants');
 const { evaluateVitals } = require('../utils/vitalRanges');
+const { analyzeTrends } = require('../utils/trendAnalysis');
+const { processVitalsReading } = require('../services/alertEngine');
 const { categorizeBmi } = require('../utils/bmi');
 const { toCsv, attachmentHeader } = require('../utils/csv');
 const ApiError = require('../utils/ApiError');
@@ -47,13 +49,29 @@ const createReading = asyncHandler(async function createReading(req, res) {
 
   const reading = await Vitals.create({ ...input, user: req.user.id });
   const evaluation = evaluateVitals(reading);
+  let alertProcessing = { status: 'complete', created: 0, trendSignals: [] };
+  try {
+    const result = await processVitalsReading({
+      userId: req.user.id,
+      reading,
+      emitHealthAlert: req.app.locals.emitHealthAlert,
+    });
+    alertProcessing.created = result.alerts.length;
+    alertProcessing.trendSignals = result.trendSignals;
+  } catch (error) {
+    // Keep the successfully stored reading and report alert-engine status
+    // honestly; a failed notification write must not make the client retry it.
+    alertProcessing = { status: 'failed', created: 0, trendSignals: [] };
+    console.error(`[vitals] Alert processing failed for reading ${String(reading._id)}: ${error.message}`);
+  }
 
   res.status(201).json({
     reading: decorateReading(reading),
     abnormalities: evaluation.findings,
     hasAbnormalValues: evaluation.hasAbnormal,
     worstSeverity: evaluation.worstSeverity,
-    note: 'Thresholds are application-defined decision-support reference ranges, not diagnostic criteria.',
+    alertProcessing,
+    note: 'Thresholds and trend signals are application-defined decision-support references, not diagnostic criteria.',
   });
 });
 
@@ -93,9 +111,10 @@ const getTrends = asyncHandler(async function getTrends(req, res) {
 
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const readings = await Vitals.find({ user: req.user.id, recordedAt: { $gte: from } })
-    .sort({ recordedAt: 1, _id: 1 })
+    .sort({ recordedAt: -1, _id: -1 })
     .limit(LIMITS.vitalsMax)
     .lean();
+  readings.reverse();
 
   const metrics = metric ? TREND_METRICS.filter((name) => name === metric) : TREND_METRICS;
 
@@ -132,11 +151,16 @@ const getTrends = asyncHandler(async function getTrends(req, res) {
     };
   });
 
+  const trendSignals = analyzeTrends(readings, { fields: metrics });
+
   res.json({
     range: { days, from: from.toISOString(), to: new Date().toISOString() },
     metrics,
     points,
     statistics,
+    trendSignals,
+    worseningTrends: trendSignals.filter((trend) => trend.worsening),
+    trendMethod: 'least-squares slope over elapsed days; a signal requires increasing distance outside an application reference range',
     missingMetrics: missing,
     readingCount: readings.length,
     symptomOptions: SYMPTOM_KEYS,

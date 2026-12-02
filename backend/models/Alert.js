@@ -56,5 +56,9 @@ const alertSchema = new mongoose.Schema(
 
 alertSchema.index({ user: 1, createdAt: -1 });
 alertSchema.index({ user: 1, read: 1, createdAt: -1 });
+alertSchema.index(
+  { user: 1, 'meta.dedupeKey': 1 },
+  { unique: true, partialFilterExpression: { 'meta.dedupeKey': { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Alert', alertSchema);

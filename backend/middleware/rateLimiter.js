@@ -40,4 +40,9 @@ const apiLimiter = buildLimiter({
   message: 'Too many requests. Please wait 15 minutes and try again.',
 });
 
-module.exports = { authLimiter, apiLimiter, WINDOW_MS };
+const assistantLimiter = buildLimiter({
+  limit: 30,
+  message: 'Too many assistant requests. Please wait 15 minutes and try again.',
+});
+
+module.exports = { authLimiter, apiLimiter, assistantLimiter, WINDOW_MS };

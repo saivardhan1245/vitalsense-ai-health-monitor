@@ -10,6 +10,7 @@ const { getDatabaseStatus } = require('../config/db');
 const { checkHealth } = require('../services/mlService');
 const { getConfig } = require('../config/env');
 const asyncHandler = require('../utils/asyncHandler');
+const { safeEndpointLabel } = require('../utils/safeEndpointLabel');
 
 const STARTED_AT = Date.now();
 const PACKAGE_VERSION = require('../package.json').version;
@@ -30,7 +31,7 @@ const getHealth = asyncHandler(async function getHealth(_req, res) {
     timestamp: new Date().toISOString(),
     database,
     mlService: {
-      url: config.mlServiceUrl,
+      url: safeEndpointLabel(config.mlServiceUrl),
       reachable: mlService.reachable,
       status: mlService.status,
       readyForPredictions: mlService.readyForPredictions,
