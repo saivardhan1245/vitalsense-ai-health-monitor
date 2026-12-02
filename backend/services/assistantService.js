@@ -1,5 +1,8 @@
 /** Optional educational assistant. It never computes disease probabilities. */
 
+const dns = require('dns');
+dns.setDefaultResultOrder('ipv4first');
+
 const { getConfig } = require('../config/env');
 const { DISCLAIMER } = require('./mlService');
 
