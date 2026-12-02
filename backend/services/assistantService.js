@@ -1,7 +1,5 @@
 /** Optional educational assistant. It never computes disease probabilities. */
 
-const https = require('https');
-const axios = require('axios');
 const { getConfig } = require('../config/env');
 const { DISCLAIMER } = require('./mlService');
 
@@ -38,7 +36,7 @@ function buildPrompt(message, healthContext) {
   return `${SYSTEM_INSTRUCTION}\n\n${parts.join('\n\n')}`;
 }
 
-async function askAssistant({ message, healthContext = null, config = getConfig(), httpClient = axios } = {}) {
+async function askAssistant({ message, healthContext = null, config = getConfig(), httpClient = null } = {}) {
   if (!config.geminiApiKey) return unavailableReply('unconfigured');
   if (typeof message !== 'string' || !message.trim()) throw new TypeError('A non-empty user question is required.');
 
@@ -49,17 +47,34 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
     contents: [{ role: 'user', parts: [{ text: buildPrompt(message, healthContext) }] }],
     generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
   };
-  const requestConfig = {
-    timeout: 30_000,
-    httpsAgent: new https.Agent({ family: 4 }),
-    headers: { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' },
-  };
+  const headers = { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' };
 
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const response = await httpClient.post(url, payload, requestConfig);
-      const reply = (response.data?.candidates?.[0]?.content?.parts || [])
+      let data;
+      if (httpClient) {
+        const response = await httpClient.post(url, payload, { timeout: 30_000, headers });
+        data = response.data;
+      } else {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) {
+          const err = new Error(`HTTP ${response.status}`);
+          err.response = {
+            status: response.status,
+            headers: { 'retry-after': response.headers.get('retry-after') },
+          };
+          throw err;
+        }
+        data = await response.json();
+      }
+
+      const reply = (data?.candidates?.[0]?.content?.parts || [])
         .map((part) => (typeof part.text === 'string' ? part.text : ''))
         .join('\n')
         .trim();
