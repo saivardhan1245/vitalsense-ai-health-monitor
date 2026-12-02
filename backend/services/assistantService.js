@@ -43,9 +43,7 @@ async function askAssistant({ message, healthContext = null, config = getConfig(
   const model = config.aiAssistantModel || 'gemini-2.0-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const payload = {
-    systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
     contents: [{ role: 'user', parts: [{ text: buildPrompt(message, healthContext) }] }],
-    generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
   };
   const headers = { 'x-goog-api-key': config.geminiApiKey, 'Content-Type': 'application/json' };
   const bodyString = JSON.stringify(payload);
