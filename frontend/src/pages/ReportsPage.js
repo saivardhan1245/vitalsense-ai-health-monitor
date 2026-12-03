@@ -23,6 +23,7 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [confirmDeleteReport, setConfirmDeleteReport] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [selected, setSelected] = useState(null);
@@ -100,8 +101,22 @@ export default function ReportsPage() {
     }
   }
 
-  async function deleteReport(report) {
-    if (!window.confirm(`Delete “${report.fileName}” from your report library?`)) return;
+  useEffect(() => {
+    if (!confirmDeleteReport) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !busyId) setConfirmDeleteReport(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmDeleteReport, busyId]);
+
+  function deleteReport(report) {
+    setConfirmDeleteReport(report);
+  }
+
+  async function confirmRemoveReport() {
+    const report = confirmDeleteReport;
+    if (!report) return;
     setBusyId(report._id);
     setError('');
     try {
@@ -112,6 +127,7 @@ export default function ReportsPage() {
         setDetail(null);
       }
       setSuccess('Report deleted from your account.');
+      setConfirmDeleteReport(null);
     } catch (requestError) {
       setError(getApiError(requestError, 'The report could not be deleted.'));
     } finally {
@@ -158,6 +174,46 @@ export default function ReportsPage() {
           <div className="report-detail-actions"><Button variant="secondary" onClick={() => downloadReport(detail)} disabled={busyId === detail._id}><Download size={16} /> Download original</Button><Button variant="quiet-danger" onClick={() => deleteReport(detail)} disabled={busyId === detail._id}><Trash2 size={16} /> Delete report</Button></div>
         </div>}
       </Modal>}
+      {confirmDeleteReport && (
+        <div
+          className="confirm-modal-backdrop"
+          role="presentation"
+          onClick={() => { if (!busyId) setConfirmDeleteReport(null); }}
+        >
+          <div
+            className="confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-report-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="confirm-modal-icon">
+              <Trash2 size={20} />
+            </div>
+            <h3 id="delete-report-title">Delete report?</h3>
+            <p>
+              Are you sure you want to delete <strong>{confirmDeleteReport.fileName}</strong>? This action cannot be undone.
+            </p>
+            <div className="confirm-modal-actions">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDeleteReport(null)}
+                disabled={busyId === confirmDeleteReport._id}
+              >
+                Cancel
+              </Button>
+              <button
+                type="button"
+                className="confirm-delete-btn"
+                onClick={confirmRemoveReport}
+                disabled={busyId === confirmDeleteReport._id}
+              >
+                {busyId === confirmDeleteReport._id ? 'Deleting…' : 'Delete Report'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
