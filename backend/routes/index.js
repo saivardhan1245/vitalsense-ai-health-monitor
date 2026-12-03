@@ -6,7 +6,7 @@
  *   /api/profile    -> patient profile (protected)
  *   /api/vitals     -> readings (protected)
  *   /api/alerts     -> notifications (protected)
- *   /api/predictions, /reports, /reminders, /assistant -> Phase 3 resources
+ *   /api/predictions, /reports, /reminders -> Phase 3 resources
  *
  * Future non-Phase-3 resources (such as QR utilities or aggregate summaries)
  * are intentionally not mounted here yet.
@@ -22,7 +22,6 @@ const alertsRoutes = require('./alerts.routes');
 const predictionsRoutes = require('./predictions.routes');
 const reportsRoutes = require('./reports.routes');
 const remindersRoutes = require('./reminders.routes');
-const assistantRoutes = require('./assistant.routes');
 const { authLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -69,6 +68,5 @@ router.use('/alerts', alertsRoutes);
 router.use('/predictions', predictionsRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/reminders', remindersRoutes);
-router.use('/assistant', assistantRoutes);
 
 module.exports = router;

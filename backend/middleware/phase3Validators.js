@@ -213,17 +213,6 @@ function validateReportListQuery(query = {}) {
   return { limit, processingStatus };
 }
 
-function validateAssistantChat(body) {
-  const errors = new FieldErrors();
-  const payload = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const message = readString(payload.message, { field: 'message', errors, required: true, min: 1, max: 1600 });
-  const includeHealthContext = payload.includeHealthContext === undefined
-    ? false
-    : readBoolean(payload.includeHealthContext, { field: 'includeHealthContext', errors, fallback: false });
-  errors.throwIfAny('Assistant request failed validation.');
-  return { message, includeHealthContext };
-}
-
 module.exports = {
   FREQUENCY_TIME_COUNTS,
   normalizeLocalDate,
@@ -234,5 +223,4 @@ module.exports = {
   validateReminderListQuery,
   validateDoseMark,
   validateReportListQuery,
-  validateAssistantChat,
 };

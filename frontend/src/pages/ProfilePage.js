@@ -128,7 +128,7 @@ export default function ProfilePage() {
 
   return (
     <div className="page-stack">
-      <PageHeading eyebrow="ACCOUNT DETAILS" title="Your profile" subtitle="Manage the personal information used by your patient record and optional assistant context." action={<Link to="/emergency" className="button button-secondary"><HeartPulse size={16} /> Emergency QR <ArrowUpRight size={14} /></Link>} />
+      <PageHeading eyebrow="ACCOUNT DETAILS" title="Your profile" subtitle="Manage the personal information used by your patient record." action={<Link to="/emergency" className="button button-secondary"><HeartPulse size={16} /> Emergency QR <ArrowUpRight size={14} /></Link>} />
       {error && <Notice tone="error" title="Profile not saved">{error}</Notice>}
       {success && <Notice tone="success" title="Saved">{success}</Notice>}
       {profile.isDemo && <Notice tone="warning" title="Demo account">This profile is marked as demonstration data. Values in a demo account may be synthetic.</Notice>}

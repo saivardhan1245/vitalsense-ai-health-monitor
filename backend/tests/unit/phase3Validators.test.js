@@ -29,16 +29,3 @@ test('report query accepts only bounded pagination and processing status', () =>
   });
   expectBadRequest(() => validateReportListQuery({ processingStatus: 'invented' }));
 });
-
-test('assistant requests validate message size and strict optional health-context consent', () => {
-  assert.deepEqual(validateAssistantChat({ message: 'Explain a general health term.' }), {
-    message: 'Explain a general health term.',
-    includeHealthContext: false,
-  });
-  assert.deepEqual(validateAssistantChat({ message: 'Question', includeHealthContext: 'true' }), {
-    message: 'Question',
-    includeHealthContext: true,
-  });
-  expectBadRequest(() => validateAssistantChat({ message: '' }));
-  expectBadRequest(() => validateAssistantChat({ message: 'Question', includeHealthContext: 'maybe' }));
-});

@@ -123,11 +123,6 @@ test('rejects a malformed ML_SERVICE_URL and invalid origins', () => {
   assert.throws(() => loadConfig({ force: true }), /CLIENT_URL contains invalid origins/);
 });
 
-test('rejects an invalid assistant model identifier', () => {
-  setEnv({ AI_ASSISTANT_MODEL: 'invalid model/name' });
-  assert.throws(() => loadConfig({ force: true }), /AI_ASSISTANT_MODEL/);
-});
-
 test('rejects an out-of-range bcrypt cost factor and malformed host', () => {
   setEnv({ BCRYPT_ROUNDS: '4' });
   assert.throws(() => loadConfig({ force: true }), /BCRYPT_ROUNDS/);

@@ -34,7 +34,6 @@ import ReportsPage from './ReportsPage';
 import RemindersPage from './RemindersPage';
 import AlertsPage from './AlertsPage';
 import EmergencyQRPage from './EmergencyQRPage';
-import AssistantPage from './AssistantPage';
 import ProfilePage from './ProfilePage';
 import NotFoundPage from './NotFoundPage';
 
@@ -235,20 +234,6 @@ test('emergency QR encodes only the selected populated profile fields locally', 
   expect(await screen.findByAltText(/QR code generated/)).toHaveAttribute('src', 'data:image/png;base64,test-qr');
   expect(QRCode.toDataURL).toHaveBeenCalledWith(expect.stringContaining('Name: Meera Rao'), expect.objectContaining({ width: 320 }));
   expect(screen.getByText(/Emergency contact: Kiran Rao/)).toBeInTheDocument();
-});
-
-test('assistant sends the explicit health-context consent choice and displays its response', async () => {
-  api.assistant.status.mockResolvedValue({ available: true, assistantName: 'AI Assistant' });
-  api.assistant.chat.mockResolvedValue({ reply: 'Ask your clinician about the reading.', available: true, healthContextIncluded: true, disclaimer: 'Educational only.' });
-
-  renderPage(AssistantPage, '/assistant');
-  await screen.findByText('Configured');
-  fireEvent.click(screen.getByLabelText('Include my recent health context with this question'));
-  fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'How should I understand this term?' } });
-  fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
-
-  await waitFor(() => expect(api.assistant.chat).toHaveBeenCalledWith({ message: 'How should I understand this term?', includeHealthContext: true }));
-  expect(await screen.findByText('Ask your clinician about the reading.')).toBeInTheDocument();
 });
 
 test('profile loads account fields and saves only values supported by the profile API', async () => {
