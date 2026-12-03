@@ -585,3 +585,69 @@
 .claude-msg-assistant .claude-msg-body {
   line-height: 1.65;
 }
+
+/* Clinical Light + Medical Teal (#0D9488) theme for VitalSense Health Assistant */
+:root[data-theme='light'] .claude-shell,
+:root:not([data-theme='dark']) .claude-shell {
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+:root[data-theme='light'] .claude-sidebar,
+:root:not([data-theme='dark']) .claude-sidebar {
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+}
+
+:root[data-theme='light'] .claude-convo-item.active,
+:root:not([data-theme='dark']) .claude-convo-item.active {
+  border-left-color: #0d9488;
+  background: #f0fdfa;
+  color: #0d9488;
+}
+
+:root[data-theme='light'] .claude-prompt-card,
+:root:not([data-theme='dark']) .claude-prompt-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+:root[data-theme='light'] .claude-prompt-card:hover,
+:root:not([data-theme='dark']) .claude-prompt-card:hover {
+  background: #f0fdfa;
+  border-color: #ccfbf1;
+}
+
+:root[data-theme='light'] .claude-composer-box,
+:root:not([data-theme='dark']) .claude-composer-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme='light'] .claude-composer-box:focus-within,
+:root:not([data-theme='dark']) .claude-composer-box:focus-within {
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.claude-send-btn {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.claude-send-btn:hover:not(:disabled) {
+  background: #0f766e;
+}
+
+.claude-context-pill[aria-checked='true'] {
+  background: #f0fdfa;
+  border-color: #0d9488;
+  color: #0d9488;
+}
+
+.claude-privacy-badge svg {
+  color: #10b981;
+}
