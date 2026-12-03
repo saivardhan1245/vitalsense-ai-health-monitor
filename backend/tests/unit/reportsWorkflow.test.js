@@ -84,4 +84,6 @@ test('regression: synthetic 10-test lab report preserves decimals, parses Below/
   assert.equal(params.find((p) => p.parameter === 'Hemoglobin').value, '13.5');
   assert.equal(params.find((p) => p.parameter === 'HbA1c').value, '6.8');
   assert.equal(params.find((p) => p.parameter === 'Triglycerides').value, '190');
+  assert.equal(params.find((p) => p.parameter === 'Creatinine').value, '0.9');
+  assert.equal(params.find((p) => p.parameter === 'TSH').value, '2.4');
 });

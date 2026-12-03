@@ -220,7 +220,11 @@ async function extractImageTextWithOcr(buffer, options = {}) {
     const { createWorker } = require('tesseract.js');
     const worker = await createWorker('eng');
     try {
-      await worker.setParameters({ preserve_interword_spaces: '1' });
+      await worker.setParameters({
+        preserve_interword_spaces: '1',
+        tessedit_pageseg_mode: '6',
+        user_defined_dpi: '300',
+      });
       const result = await worker.recognize(buf);
       return {
         text: result?.data?.text || '',
