@@ -537,3 +537,51 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Polished Take U Forward-inspired AI Assistant refinements */
+.claude-sidebar {
+  border-right: 1px solid var(--border);
+}
+
+.claude-convo-item {
+  border-radius: 6px;
+  border-left: 3px solid transparent;
+}
+
+.claude-convo-item.active {
+  border-left-color: #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.claude-prompt-card {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.claude-prompt-card:hover {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.04);
+}
+
+.claude-composer-box {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.claude-composer-box:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.claude-msg-user .claude-msg-bubble {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.claude-msg-assistant .claude-msg-body {
+  line-height: 1.65;
+}
