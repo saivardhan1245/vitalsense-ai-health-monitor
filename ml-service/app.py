@@ -423,6 +423,93 @@ def predict_all():
 
 
 # ---------------------------------------------------------------------------
+# PaddleOCR (optional local OCR engine, initialized once)
+# ---------------------------------------------------------------------------
+_OCR_ENGINE = None
+_OCR_LOAD_ERROR = None
+
+
+def _get_ocr_engine():
+    global _OCR_ENGINE, _OCR_LOAD_ERROR
+    if _OCR_ENGINE is not None:
+        return _OCR_ENGINE
+    if _OCR_LOAD_ERROR is not None:
+        return None
+    try:
+        from paddleocr import PaddleOCR  # type: ignore
+        _OCR_ENGINE = PaddleOCR(use_angle_cls=True, lang="en", show_log=False)
+        return _OCR_ENGINE
+    except Exception as exc:  # pragma: no cover - optional dependency
+        _OCR_LOAD_ERROR = str(exc)
+        logger.warning("PaddleOCR unavailable: %s", _OCR_LOAD_ERROR)
+        return None
+
+
+@app.post("/ocr")
+def run_ocr():
+    engine = _get_ocr_engine()
+    if engine is None:
+        return jsonify({
+            "error": "PaddleOCR is not available in this environment.",
+            "details": _OCR_LOAD_ERROR or "paddleocr not installed",
+        }), 503
+
+    raw_bytes = None
+    if "file" in request.files:
+        raw_bytes = request.files["file"].read()
+    elif request.data:
+        raw_bytes = request.data
+
+    if not raw_bytes:
+        return jsonify({"error": "No image bytes provided."}), 400
+
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+
+        arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return jsonify({"error": "Invalid or unsupported image data."}), 400
+
+        result = engine.ocr(img, cls=True)
+        lines = []
+        confidences = []
+        if result and isinstance(result, list):
+            for page in result:
+                if not page:
+                    continue
+                for entry in page:
+                    if not entry or len(entry) < 2:
+                        continue
+                    box = entry[0]
+                    text_val, conf = entry[1]
+                    text_str = str(text_val or "").strip()
+                    if not text_str:
+                        continue
+                    conf_num = float(conf) if conf is not None else None
+                    if conf_num is not None:
+                        confidences.append(conf_num)
+                    lines.append({
+                        "text": text_str,
+                        "confidence": round(conf_num, 4) if conf_num is not None else None,
+                        "box": box,
+                    })
+
+        full_text = "\n".join(item["text"] for item in lines)
+        avg_conf = round(sum(confidences) / len(confidences), 4) if confidences else None
+        return jsonify({
+            "engine": "paddleocr",
+            "text": full_text,
+            "lines": lines,
+            "confidence": avg_conf,
+        })
+    except Exception as exc:
+        logger.exception("PaddleOCR processing failed")
+        return jsonify({"error": "OCR processing failed.", "details": str(exc)}), 500
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 def main() -> None:

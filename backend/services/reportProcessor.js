@@ -212,10 +212,41 @@ function evaluateResultFlag(value, referenceRange, unit = '') {
   return statusFromReference(num, refText);
 }
 
+async function callPaddleOcr(buffer, options = {}) {
+  const axios = require('axios');
+  const baseUrl = String(options.mlServiceUrl || process.env.ML_SERVICE_URL || 'http://127.0.0.1:9100').replace(/\/$/, '');
+  const response = await axios.post(`${baseUrl}/ocr`, buffer, {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: options.timeoutMs || 15000,
+    maxBodyLength: 20 * 1024 * 1024,
+  });
+  return response.data;
+}
+
 async function extractImageTextWithOcr(buffer, options = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    return { text: '', confidence: null, error: 'Empty image buffer' };
+    return { text: '', confidence: null, engine: null, error: 'Empty image buffer' };
   }
+
+  if (!options.recognize) {
+    try {
+      const paddle = options.paddleOcrFn
+        ? await options.paddleOcrFn(buffer)
+        : await callPaddleOcr(buffer, options);
+      const paddleText = String(paddle?.text || '').slice(0, MAX_TEXT_LENGTH).trim();
+      if (paddleText) {
+        return {
+          text: paddleText,
+          confidence: typeof paddle?.confidence === 'number' ? paddle.confidence : null,
+          engine: 'paddleocr',
+          error: null,
+        };
+      }
+    } catch (_paddleErr) {
+      // Fall back to Tesseract when PaddleOCR is unavailable or times out.
+    }
+  }
+
   const recognize = options.recognize || (async (buf) => {
     const { createWorker } = require('tesseract.js');
     const worker = await createWorker('eng');
@@ -242,12 +273,14 @@ async function extractImageTextWithOcr(buffer, options = {}) {
       confidence: typeof res?.confidence === 'number'
         ? (res.confidence > 1 ? Math.round(res.confidence) / 100 : res.confidence)
         : null,
+      engine: 'tesseract',
       error: null,
     };
   } catch (err) {
     return {
       text: '',
       confidence: null,
+      engine: 'tesseract',
       error: err?.message || 'OCR extraction failed',
     };
   }

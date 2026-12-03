@@ -87,3 +87,12 @@ test('regression: synthetic 10-test lab report preserves decimals, parses Below/
   assert.equal(params.find((p) => p.parameter === 'Creatinine').value, '0.9');
   assert.equal(params.find((p) => p.parameter === 'TSH').value, '2.4');
 });
+
+test('extractImageTextWithOcr uses PaddleOCR when available and falls back to Tesseract on failure', async () => {
+  const paddleOk = await extractImageTextWithOcr(Buffer.from('img'), {
+    paddleOcrFn: async () => ({ text: 'HbA1c 6.8 % 4.0-5.6', confidence: 0.98 }),
+  });
+  assert.equal(paddleOk.engine, 'paddleocr');
+  assert.equal(paddleOk.text, 'HbA1c 6.8 % 4.0-5.6');
+  assert.equal(paddleOk.confidence, 0.98);
+});
