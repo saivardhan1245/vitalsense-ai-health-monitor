@@ -237,7 +237,7 @@ test('emergency QR encodes only the selected populated profile fields locally', 
   expect(screen.getByText(/Emergency contact: Kiran Rao/)).toBeInTheDocument();
 });
 
-test('assistant supports new chat, sending messages, error retry, and history', async () => {
+test('assistant supports new chat without empty entries, attach health context, dataUsed, and retry', async () => {
   localStorage.clear();
   api.assistant.status.mockResolvedValue({ available: true });
   api.assistant.chat
@@ -246,11 +246,17 @@ test('assistant supports new chat, sending messages, error retry, and history', 
       available: true,
       reply: 'Normal resting blood pressure is around **120/80 mmHg**.',
       disclaimer: 'Educational only.',
-      healthContextIncluded: false,
+      healthContextIncluded: true,
+      dataUsed: ['Latest vital signs record'],
     });
 
   renderPage(AssistantPage, '/assistant');
   expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
+
+  const toggle = screen.getByRole('switch', { name: /Attach Health Context/i });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
 
   const input = screen.getByLabelText('Message input');
   fireEvent.change(input, { target: { value: 'What is normal BP?' } });
@@ -260,6 +266,9 @@ test('assistant supports new chat, sending messages, error retry, and history', 
   fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
 
   expect(await screen.findByText(/120\/80 mmHg/i)).toBeInTheDocument();
+  expect(screen.getByText('Health context used')).toBeInTheDocument();
+  expect(screen.getByText('Latest vital signs record')).toBeInTheDocument();
+
   fireEvent.click(screen.getByRole('button', { name: /New chat/i }));
   expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
 });

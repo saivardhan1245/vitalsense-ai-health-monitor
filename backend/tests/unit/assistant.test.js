@@ -51,7 +51,37 @@ test('assistant returns visible content from Groq and ignores reasoning fields',
   assert.equal(result.available, true);
   assert.equal(result.fallback, false);
   assert.equal(result.truncated, false);
+  assert.deepEqual(result.dataUsed, []);
   assert.equal(result.reply, 'Normal resting blood pressure is typically around 120/80 mmHg.');
+});
+
+test('assistant returns truthful dataUsed metadata matching included healthContext', async () => {
+  const httpClient = {
+    post: async () => ({
+      status: 200,
+      data: {
+        choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Educational summary.' } }],
+      },
+    }),
+  };
+
+  const withData = await askAssistant({
+    message: 'Explain my records',
+    healthContext: { latestVital: { heartRate: 76 }, latestReport: { fileName: 'lab.pdf' }, latestExperimentalPrediction: null },
+    config: BASE_CONFIG,
+    httpClient,
+  });
+  assert.equal(withData.healthContextIncluded, true);
+  assert.deepEqual(withData.dataUsed, ['Latest vital signs record', 'Latest uploaded lab report']);
+
+  const emptyData = await askAssistant({
+    message: 'Explain my records',
+    healthContext: { latestVital: null, latestReport: null, latestExperimentalPrediction: null },
+    config: BASE_CONFIG,
+    httpClient,
+  });
+  assert.equal(emptyData.healthContextIncluded, true);
+  assert.deepEqual(emptyData.dataUsed, []);
 });
 
 test('assistant handles token-limit truncation cleanly', async () => {

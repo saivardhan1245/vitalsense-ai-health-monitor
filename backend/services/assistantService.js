@@ -26,6 +26,15 @@ const SYSTEM_INSTRUCTION = [
   'Keep responses clear, well-structured, and concise.',
 ].join(' ');
 
+function summarizeDataUsed(healthContext) {
+  if (!healthContext || typeof healthContext !== 'object') return [];
+  const used = [];
+  if (healthContext.latestVital) used.push('Latest vital signs record');
+  if (healthContext.latestReport) used.push('Latest uploaded lab report');
+  if (healthContext.latestExperimentalPrediction) used.push('Latest experimental ML risk summary');
+  return used;
+}
+
 function unavailableReply(reason, extra = {}) {
   return {
     available: false,
@@ -143,6 +152,7 @@ async function askAssistant({
       reply,
       disclaimer: ASSISTANT_DISCLAIMER,
       healthContextIncluded: Boolean(healthContext),
+      dataUsed: summarizeDataUsed(healthContext),
       truncated,
     };
   } catch (error) {

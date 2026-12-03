@@ -35,11 +35,11 @@ function createConversation() {
 function loadConversations() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [createConversation()];
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [createConversation()];
+    return Array.isArray(parsed) ? parsed.filter((c) => Array.isArray(c.messages) && c.messages.length > 0) : [];
   } catch {
-    return [createConversation()];
+    return [];
   }
 }
 
@@ -107,7 +107,7 @@ function MarkdownText({ content }) {
 
 export default function AssistantPage() {
   const [conversations, setConversations] = useState(loadConversations);
-  const [activeId, setActiveId] = useState(() => loadConversations()[0]?.id || '');
+  const [activeId, setActiveId] = useState(() => loadConversations()[0]?.id || null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [draft, setDraft] = useState('');
@@ -133,7 +133,7 @@ export default function AssistantPage() {
   }, []);
 
   const activeConversation = useMemo(
-    () => conversations.find((c) => c.id === activeId) || conversations[0],
+    () => (activeId ? conversations.find((c) => c.id === activeId) || null : null),
     [conversations, activeId]
   );
 
@@ -150,31 +150,25 @@ export default function AssistantPage() {
   }, [conversations, searchQuery]);
 
   function startNewChat() {
-    const fresh = createConversation();
-    setConversations((prev) => [fresh, ...prev]);
-    setActiveId(fresh.id);
+    setActiveId(null);
     setDraft('');
   }
 
   function clearActiveConversation() {
     if (!activeConversation) return;
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === activeConversation.id
-          ? { ...c, title: 'New conversation', messages: [], updatedAt: Date.now() }
-          : c
-      )
-    );
+    setConversations((prev) => prev.filter((c) => c.id !== activeConversation.id));
+    setActiveId(null);
   }
 
   async function sendMessage(textToSend, retryMessageId = null) {
     const message = String(textToSend || '').trim();
-    if (!message || sending || !activeConversation) return;
+    if (!message || sending) return;
 
-    const convId = activeConversation.id;
-    const baseMessages = retryMessageId
-      ? activeConversation.messages.filter((m) => m.id !== retryMessageId)
-      : activeConversation.messages;
+    const existing = activeConversation;
+    const convId = existing ? existing.id : `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const baseMessages = existing
+      ? (retryMessageId ? existing.messages.filter((m) => m.id !== retryMessageId) : existing.messages)
+      : [];
 
     const history = baseMessages
       .filter((m) => !m.error)
@@ -185,18 +179,19 @@ export default function AssistantPage() {
       : { id: `u-${Date.now()}`, role: 'user', content: message };
 
     const updatedMessages = userMsg ? [...baseMessages, userMsg] : baseMessages;
-    const nextTitle =
-      activeConversation.title === 'New conversation'
-        ? message.slice(0, 42) + (message.length > 42 ? '…' : '')
-        : activeConversation.title;
+    const nextTitle = existing && existing.title !== 'New conversation'
+      ? existing.title
+      : message.slice(0, 42) + (message.length > 42 ? '…' : '');
 
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === convId
-          ? { ...c, title: nextTitle, messages: updatedMessages, updatedAt: Date.now() }
-          : c
-      )
-    );
+    setConversations((prev) => {
+      if (existing) {
+        return prev.map((c) =>
+          c.id === convId ? { ...c, title: nextTitle, messages: updatedMessages, updatedAt: Date.now() } : c
+        );
+      }
+      return [{ id: convId, title: nextTitle, messages: updatedMessages, updatedAt: Date.now() }, ...prev];
+    });
+    if (!existing) setActiveId(convId);
     if (!retryMessageId) setDraft('');
     setSending(true);
 
@@ -209,6 +204,7 @@ export default function AssistantPage() {
         disclaimer: res.disclaimer,
         available: res.available,
         healthContextIncluded: Boolean(res.healthContextIncluded),
+        dataUsed: Array.isArray(res.dataUsed) ? res.dataUsed : [],
       };
       setConversations((prev) =>
         prev.map((c) =>
@@ -301,7 +297,7 @@ export default function AssistantPage() {
             </button>
           )}
           <span className="claude-topbar-title">VitalSense Assistant</span>
-          {status?.available && <span className="claude-model-badge">Groq</span>}
+          <span className="claude-model-badge">AI Health Assistant</span>
           {activeConversation?.messages?.length > 0 && (
             <button
               type="button"
@@ -317,7 +313,7 @@ export default function AssistantPage() {
 
         <div className="claude-scroll">
           <div className="claude-container">
-            {activeConversation?.messages?.length === 0 ? (
+            {!activeConversation || activeConversation.messages.length === 0 ? (
               <div className="claude-welcome">
                 <h1>How can I help you today?</h1>
                 <p>
@@ -355,6 +351,20 @@ export default function AssistantPage() {
                             <RotateCcw size={13} />
                             <span>Retry</span>
                           </button>
+                        )}
+                        {msg.healthContextIncluded && (
+                          <div className="claude-data-used">
+                            <strong>Health context used</strong>
+                            {msg.dataUsed && msg.dataUsed.length > 0 ? (
+                              <ul>
+                                {msg.dataUsed.map((item) => (
+                                  <li key={item}>{item}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span>No recent health records were available.</span>
+                            )}
+                          </div>
                         )}
                         {msg.disclaimer && <p className="claude-disclaimer">{msg.disclaimer}</p>}
                       </div>
@@ -395,16 +405,18 @@ export default function AssistantPage() {
               aria-label="Message input"
             />
             <div className="claude-composer-bar">
-              <label className="claude-context-toggle">
-                <input
-                  type="checkbox"
-                  checked={includeHealthContext}
-                  onChange={(e) => setIncludeHealthContext(e.target.checked)}
-                  disabled={sending}
-                />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={includeHealthContext}
+                className={`claude-context-pill ${includeHealthContext ? 'on' : ''}`}
+                onClick={() => setIncludeHealthContext((v) => !v)}
+                disabled={sending}
+              >
                 <ShieldCheck size={14} />
-                <span>Include recent health context</span>
-              </label>
+                <span>Attach Health Context</span>
+                <span className="claude-context-state">{includeHealthContext ? 'ON' : 'OFF'}</span>
+              </button>
               <button
                 type="submit"
                 className="claude-send-btn"
@@ -416,7 +428,7 @@ export default function AssistantPage() {
             </div>
             {includeHealthContext && (
               <p className="claude-context-note">
-                Shares your recent recorded vitals, lab reports, and experimental ML summary with the external Groq API for this message.
+                Relevant recent health records will be sent to the external Groq API to generate the response.
               </p>
             )}
           </form>
