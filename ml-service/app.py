@@ -445,6 +445,53 @@ def _get_ocr_engine():
         return None
 
 
+def _reconstruct_ocr_rows(lines):
+    """Group PaddleOCR cell detections into horizontal rows sorted left-to-right."""
+    if not lines:
+        return ""
+
+    items = []
+    for item in lines:
+        box = item.get("box")
+        text = str(item.get("text") or "").strip()
+        if not text:
+            continue
+        if box and len(box) >= 4:
+            ys = [pt[1] for pt in box]
+            xs = [pt[0] for pt in box]
+            y_center = sum(ys) / len(ys)
+            height = max(ys) - min(ys)
+            x_left = min(xs)
+        else:
+            y_center = 0.0
+            height = 12.0
+            x_left = 0.0
+        items.append({"text": text, "y": y_center, "h": max(height, 4.0), "x": x_left})
+
+    items.sort(key=lambda d: d["y"])
+
+    rows = []
+    for item in items:
+        placed = False
+        for row in rows:
+            row_y = sum(r["y"] for r in row) / len(row)
+            row_h = sum(r["h"] for r in row) / len(row)
+            tolerance = max(row_h, item["h"]) * 0.55
+            if abs(item["y"] - row_y) <= tolerance:
+                row.append(item)
+                placed = True
+                break
+        if not placed:
+            rows.append([item])
+
+    reconstructed_lines = []
+    for row in rows:
+        row.sort(key=lambda d: d["x"])
+        reconstructed_lines.append(" ".join(d["text"] for d in row))
+
+    return "\n".join(reconstructed_lines)
+
+
 @app.post("/ocr")
 def run_ocr():
     engine = _get_ocr_engine()
