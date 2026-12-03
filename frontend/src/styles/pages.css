@@ -172,7 +172,7 @@
 .report-upload-copy p { margin: 4px 0 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .report-upload-copy > span { color: var(--muted-2); font-size: 11px; }
 .report-list { display: grid; }
-.report-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 15px 0; border-top: 1px solid var(--border); }
+.report-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 15px 0; border-top: 1px solid var(--border); }
 .report-row:first-child { padding-top: 0; border-top: 0; }
 .report-file-icon { display: grid; width: 37px; height: 39px; place-items: center; border: 1px solid var(--blue-soft); border-radius: 11px; color: var(--blue); background: var(--blue-soft); }
 .report-main { min-width: 0; }
