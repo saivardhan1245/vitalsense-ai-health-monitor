@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api, getApiError } from '../api';
 import { useAuth } from '../auth/AuthContext';
+import '../styles/assistant.css';
 
 const STORAGE_KEY = 'vitalsense_assistant_conversations_v1';
 
