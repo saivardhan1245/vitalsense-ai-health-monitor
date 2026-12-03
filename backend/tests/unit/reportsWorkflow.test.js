@@ -54,3 +54,34 @@ test('parseLabParameters extracts common lab tests with units, reference ranges,
   assert.equal(params[2].parameter, 'TSH');
   assert.equal(params[2].status, 'normal');
 });
+
+test('regression: synthetic 10-test lab report preserves decimals, parses Below/Above ranges, excludes metadata, and classifies 5H/4N/1L/0U', () => {
+  const syntheticReport = [
+    'Report Date: 2026-12-01 (2026-12-01)',
+    'Patient ID: 10042 (10000-99999)',
+    'Hemoglobin 13.5 g/dL 13.0-17.0',
+    'HbA1c 6.8 % 4.0-5.6',
+    'Fasting Glucose 128 mg/dL 70-99',
+    'Total Cholesterol 225 mg/dL Below 200',
+    'HDL Cholesterol 36 mg/dL Above 40',
+    'LDL Cholesterol 148 mg/dL Below 100',
+    'Triglycerides 190 mg/dL Below 150',
+    'Creatinine 0.9 mg/dL 0.7-1.3',
+    'TSH 2.4 mIU/L 0.4-4.0',
+    'Platelets 240 K/uL 150-450',
+  ].join('\n');
+
+  const params = parseLabParameters(syntheticReport);
+  assert.equal(params.length, 10);
+  const counts = params.reduce(
+    (acc, item) => {
+      acc[item.status] = (acc[item.status] || 0) + 1;
+      return acc;
+    },
+    { high: 0, normal: 0, low: 0, unknown: 0 }
+  );
+  assert.deepEqual(counts, { high: 5, normal: 4, low: 1, unknown: 0 });
+  assert.equal(params.find((p) => p.parameter === 'Hemoglobin').value, '13.5');
+  assert.equal(params.find((p) => p.parameter === 'HbA1c').value, '6.8');
+  assert.equal(params.find((p) => p.parameter === 'Triglycerides').value, '190');
+});

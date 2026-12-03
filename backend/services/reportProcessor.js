@@ -12,9 +12,11 @@ const MAX_PARAMETERS = 100;
 const NUMBER_SOURCE = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const NUMBER_RE = new RegExp(`^${NUMBER_SOURCE}$`);
 const REFERENCE_RE = new RegExp(
-  `^(?:(?:<=|>=|<|>)\\s*)?${NUMBER_SOURCE}(?:\\s*[-–]\\s*${NUMBER_SOURCE})?(?:\\s*[A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)?$`
+  `^(?:(?:<=|>=|<|>|below|under|less\\s+than|above|over|greater\\s+than)\\s*)?${NUMBER_SOURCE}(?:\\s*[-–]\\s*${NUMBER_SOURCE})?(?:\\s*[A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)?$`,
+  'i'
 );
 const REFERENCE_UNIT_SUFFIX_RE = /\s*([A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)$/;
+const METADATA_PARAMETER_RE = /^(?:report\s*date|sample\s*date|collection\s*date|date\s*of\s*birth|dob|patient\s*id|patient\s*name|mrn|age|gender|sex|phone|mobile|address|doctor|physician|referred\s*by|lab\s*id|specimen|page)\b/i;
 
 const INLINE_LINE_RE = new RegExp(
   `^\\s*(?<parameter>[A-Za-z][A-Za-z0-9 /().,_-]{1,59}?)\\s*:\\s*(?<value>${NUMBER_SOURCE})\\s*(?<unit>[A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)?\\s*(?:\\(\\s*(?:ref(?:erence)?\\s*:?\\s*)?(?<reference>[^)]{1,40})\\s*\\))?\\s*(?<flag>[HLN])?\\s*$`,
@@ -29,9 +31,18 @@ function parseReference(reference) {
   // "4.0-5.6%") do not change the numeric comparison. Keep the original
   // source text on the extracted result, but remove the suffix for parsing.
   value = value.replace(REFERENCE_UNIT_SUFFIX_RE, '').trim();
-  const operatorMatch = /^(<=|>=|<|>)\s*/.exec(value);
-  const operator = operatorMatch ? operatorMatch[1] : null;
-  const numericPart = operator ? value.slice(operatorMatch[0].length).trim() : value;
+  const wordOpMatch = /^(below|under|less\s+than|above|over|greater\s+than)\s+/i.exec(value);
+  let operator = null;
+  let numericPart = value;
+  if (wordOpMatch) {
+    const word = wordOpMatch[1].toLowerCase();
+    operator = (word === 'below' || word === 'under' || word === 'less than') ? '<' : '>';
+    numericPart = value.slice(wordOpMatch[0].length).trim();
+  } else {
+    const operatorMatch = /^(<=|>=|<|>)\s*/.exec(value);
+    operator = operatorMatch ? operatorMatch[1] : null;
+    numericPart = operator ? value.slice(operatorMatch[0].length).trim() : value;
+  }
   const rangeMatch = new RegExp(`^(${NUMBER_SOURCE})\\s*[-–]\\s*(${NUMBER_SOURCE})$`).exec(numericPart);
   if (rangeMatch) {
     const first = Number(rangeMatch[1]);
@@ -140,6 +151,7 @@ function parseLabParameters(rawText) {
     if (parameters.length >= MAX_PARAMETERS) break;
     const parsed = parseInlineLine(line) || parseTableLine(line);
     if (!parsed || !Number.isFinite(parsed.numericValue)) continue;
+    if (METADATA_PARAMETER_RE.test(parsed.parameter)) continue;
     const key = parsed.parameter.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -208,6 +220,7 @@ async function extractImageTextWithOcr(buffer, options = {}) {
     const { createWorker } = require('tesseract.js');
     const worker = await createWorker('eng');
     try {
+      await worker.setParameters({ preserve_interword_spaces: '1' });
       const result = await worker.recognize(buf);
       return {
         text: result?.data?.text || '',
