@@ -152,6 +152,7 @@ export default function AssistantPage() {
   function startNewChat() {
     setActiveId(null);
     setDraft('');
+    setSearchQuery('');
   }
 
   function clearActiveConversation() {

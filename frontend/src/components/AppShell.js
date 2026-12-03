@@ -118,7 +118,7 @@ export default function AppShell() {
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-leading">
-            <button type="button" className="icon-button mobile-menu-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
+            <button type="button" className="icon-button mobile-menu-button" onClick={() => setMenuOpen((v) => !v)} aria-label="Toggle navigation" aria-expanded={menuOpen}><Menu size={20} /></button>
             <div>
               <div className="topbar-kicker">PATIENT PORTAL</div>
               <div className="topbar-title">{pageTitle}</div>
