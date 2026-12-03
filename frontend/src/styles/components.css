@@ -57,8 +57,8 @@
   letter-spacing: 0.15em;
 }
 
-.sidebar-close,
-.mobile-menu-button,
+.icon-button.sidebar-close,
+.icon-button.mobile-menu-button,
 .mobile-alert-label {
   display: none;
 }
