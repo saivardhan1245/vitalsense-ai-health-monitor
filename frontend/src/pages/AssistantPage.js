@@ -106,7 +106,6 @@ function MarkdownText({ content }) {
 }
 
 export default function AssistantPage() {
-  const { user } = useAuth();
   const [conversations, setConversations] = useState(loadConversations);
   const [activeId, setActiveId] = useState(() => loadConversations()[0]?.id || '');
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -287,16 +286,6 @@ export default function AssistantPage() {
             </button>
           ))}
         </div>
-
-        <div className="claude-sidebar-footer">
-          <div className="claude-user-pill">
-            <span className="claude-user-avatar">{(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}</span>
-            <div className="claude-user-meta">
-              <strong>{user?.name || 'Patient'}</strong>
-              <small>{status?.available ? 'VitalSense Assistant' : 'Educational mode'}</small>
-            </div>
-          </div>
-        </div>
       </aside>
 
       <section className="claude-main">
@@ -306,20 +295,13 @@ export default function AssistantPage() {
               type="button"
               className="claude-icon-btn"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open sidebar"
+              aria-label="Open conversations sidebar"
             >
               <PanelLeftOpen size={17} />
             </button>
           )}
-          <button
-            type="button"
-            className="claude-icon-btn claude-mobile-menu"
-            onClick={() => setSidebarOpen((v) => !v)}
-            aria-label="Toggle conversations"
-          >
-            <Menu size={17} />
-          </button>
           <span className="claude-topbar-title">VitalSense Assistant</span>
+          {status?.available && <span className="claude-model-badge">Groq</span>}
           {activeConversation?.messages?.length > 0 && (
             <button
               type="button"
@@ -400,10 +382,14 @@ export default function AssistantPage() {
           >
             <textarea
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+              }}
               onKeyDown={handleKeyDown}
               placeholder="Ask a health-information question…"
-              rows={2}
+              rows={1}
               maxLength={2000}
               disabled={sending}
               aria-label="Message input"
@@ -428,7 +414,15 @@ export default function AssistantPage() {
                 <ArrowUp size={16} />
               </button>
             </div>
+            {includeHealthContext && (
+              <p className="claude-context-note">
+                Shares your recent recorded vitals, lab reports, and experimental ML summary with the external Groq API for this message.
+              </p>
+            )}
           </form>
+          <p className="claude-footer-disclaimer">
+            AI-generated information is for educational purposes only and is not a substitute for professional medical advice.
+          </p>
         </div>
       </section>
     </div>

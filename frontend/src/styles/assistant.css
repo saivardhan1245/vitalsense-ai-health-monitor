@@ -261,22 +261,23 @@
 }
 
 .claude-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
 .claude-chip {
-  padding: 9px 14px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   color: inherit;
   font-family: inherit;
   font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .claude-chip:hover {
@@ -367,18 +368,23 @@
 
 /* Composer */
 .claude-composer-wrap {
-  padding: 12px 20px 18px;
+  padding: 8px 20px 14px;
   flex-shrink: 0;
 }
 
 .claude-composer {
   max-width: 780px;
   margin: 0 auto;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.15s ease;
+}
+
+.claude-composer:hover {
+  border-color: rgba(128, 128, 128, 0.45);
 }
 
 .claude-composer:focus-within {
@@ -387,6 +393,8 @@
 
 .claude-composer textarea {
   width: 100%;
+  min-height: 24px;
+  max-height: 160px;
   border: 0;
   outline: none;
   resize: none;
@@ -395,6 +403,41 @@
   font-family: inherit;
   font-size: 14px;
   line-height: 1.5;
+}
+
+.claude-context-note {
+  margin: 6px 0 0;
+  color: #57534e;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+:root[data-theme='dark'] .claude-context-note {
+  color: #a8a29e;
+}
+
+.claude-footer-disclaimer {
+  max-width: 780px;
+  margin: 6px auto 0;
+  text-align: center;
+  color: #57534e;
+  font-size: 11px;
+}
+
+:root[data-theme='dark'] .claude-footer-disclaimer {
+  color: #a8a29e;
+}
+
+.claude-model-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: #57534e;
+}
+
+:root[data-theme='dark'] .claude-model-badge {
+  color: #a8a29e;
 }
 
 .claude-composer-bar {
@@ -436,7 +479,7 @@
     z-index: 20;
     height: 100%;
   }
-  .claude-mobile-menu {
-    display: grid;
+  .claude-chips {
+    grid-template-columns: 1fr;
   }
 }
