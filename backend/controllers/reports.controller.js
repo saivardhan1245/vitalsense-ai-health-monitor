@@ -137,6 +137,10 @@ const uploadReport = asyncHandler(async function uploadReport(req, res) {
       const ocr = await extractImageTextWithOcr(req.file.buffer);
       rawTextExtract = ocr.text;
       extractedParameters = rawTextExtract ? parseLabParameters(rawTextExtract) : [];
+      if (process.env.NODE_ENV !== 'production') {
+        console.log('=== RAW OCR ===\n' + rawTextExtract);
+        console.log('=== PARSED RESULTS ===\n' + JSON.stringify(extractedParameters, null, 2));
+      }
       if (ocr.confidence !== null) {
         extractedParameters = extractedParameters.map((p) => ({ ...p, confidence: ocr.confidence }));
       }
@@ -346,12 +350,58 @@ const getVerifiedLabTrends = asyncHandler(async function getVerifiedLabTrends(re
   res.json({ series });
 });
 
+const uploadReportText = asyncHandler(async function uploadReportText(req, res) {
+  const rawTextExtract = String(req.body?.text || '').slice(0, MAX_TEXT_LENGTH).trim();
+  if (!rawTextExtract) {
+    throw ApiError.badRequest('Paste laboratory report text before submitting.');
+  }
+
+  const fileName = sanitizeOriginalFileName(req.body?.fileName || 'pasted-report.txt', 'txt');
+  const extractedParameters = parseLabParameters(rawTextExtract);
+  const processingStatus = extractedParameters.length > 0 ? 'review_required' : 'no_text';
+  const verificationStatus = extractedParameters.length > 0 ? 'review_required' : 'unverified';
+  const summary = extractedParameters.length > 0
+    ? summarizeParameters(extractedParameters)
+    : 'No readable laboratory parameters were detected in the pasted text.';
+
+  const report = await Report.create({
+    user: req.user.id,
+    fileName,
+    fileType: 'txt',
+    mimeType: null,
+    storageKey: '',
+    fileSize: Buffer.byteLength(rawTextExtract, 'utf8'),
+    sha256: crypto.createHash('sha256').update(rawTextExtract, 'utf8').digest('hex'),
+    processingStatus,
+    verificationStatus,
+    extractedParameters,
+    summary,
+    aiSummary: '',
+    rawTextExtract,
+  });
+
+  let alertProcessing = { status: 'complete', count: 0 };
+  try {
+    const alerts = await processAbnormalReport({
+      userId: req.user.id,
+      report,
+      emitHealthAlert: req.app.locals.emitHealthAlert,
+    });
+    alertProcessing = { status: 'complete', count: alerts.length };
+  } catch (_error) {
+    alertProcessing = { status: 'degraded', count: 0 };
+  }
+
+  res.status(201).json({ report: report.toJSON(), alertProcessing });
+});
+
 module.exports = {
   detectFileType,
   sanitizeOriginalFileName,
   getStoragePath,
   extractPdfReport,
   uploadReport,
+  uploadReportText,
   listReports,
   getReport,
   downloadReport,

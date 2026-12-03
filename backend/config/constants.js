@@ -45,7 +45,7 @@ const REMINDER_FREQUENCIES = [
   'as_needed',
 ];
 
-const REPORT_FILE_TYPES = ['pdf', 'png', 'jpg'];
+const REPORT_FILE_TYPES = ['pdf', 'png', 'jpg', 'txt'];
 
 const REPORT_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 

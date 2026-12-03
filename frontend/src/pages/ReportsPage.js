@@ -40,6 +40,8 @@ export default function ReportsPage() {
   const [reviewRows, setReviewRows] = useState([]);
   const [savingReview, setSavingReview] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [pastedText, setPastedText] = useState('');
+  const [processingText, setProcessingText] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,6 +127,28 @@ export default function ReportsPage() {
     setConfirmDeleteReport(report);
   }
 
+  async function handleProcessText() {
+    if (!pastedText.trim() || processingText) return;
+    setProcessingText(true);
+    setError('');
+    setSuccess('');
+    try {
+      const response = await api.reports.uploadText(pastedText);
+      const created = response.report;
+      if (created) {
+        setReports((current) => [created, ...current]);
+        setSelected(created);
+        setDetail(created);
+      }
+      setPastedText('');
+      setSuccess('Report text processed and saved.');
+    } catch (requestError) {
+      setError(getApiError(requestError, 'Could not process pasted report text.'));
+    } finally {
+      setProcessingText(false);
+    }
+  }
+
   async function confirmRemoveReport() {
     const report = confirmDeleteReport;
     if (!report) return;
@@ -151,6 +175,21 @@ export default function ReportsPage() {
   return (
     <div className="page-stack">
       <PageHeading eyebrow="YOUR DOCUMENT LIBRARY" title="Health reports" subtitle="Keep your uploaded documents and explicitly extracted values together." action={<Button onClick={() => fileInput.current?.click()} disabled={uploading}><UploadCloud size={16} />{uploading ? 'Uploading…' : 'Upload report'}</Button>} />
+
+      <Panel style={{ marginBottom: 16 }}>
+        <PanelTitle title="Paste Report Text" subtitle="Paste laboratory report text directly without uploading a PDF or image." />
+        <textarea
+          rows={5}
+          value={pastedText}
+          onChange={(e) => setPastedText(e.target.value)}
+          placeholder="Paste laboratory report text here (e.g. Hemoglobin 13.5 g/dL 13.0-17.0)..."
+          style={{ width: '100%', padding: '10px 12px', marginTop: 8, marginBottom: 10, resize: 'vertical' }}
+          disabled={processingText}
+        />
+        <Button onClick={handleProcessText} disabled={processingText || !pastedText.trim()}>
+          {processingText ? 'Processing…' : 'Process Text'}
+        </Button>
+      </Panel>
       <input ref={fileInput} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="visually-hidden" aria-label="Choose report file" onChange={(event) => handleFile(event.target.files?.[0])} />
       {error && <Notice tone="error" title="Report request failed">{error}</Notice>}
       {success && <Notice tone="success" title="Updated">{success}</Notice>}

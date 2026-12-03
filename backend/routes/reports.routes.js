@@ -3,6 +3,7 @@
 const express = require('express');
 const {
   uploadReport,
+  uploadReportText,
   listReports,
   getReport,
   downloadReport,
@@ -21,6 +22,7 @@ const router = express.Router();
 router.get('/', validateQuery(validateReportListQuery), requireDatabase, protect, listReports);
 router.get('/trends', requireDatabase, protect, getVerifiedLabTrends);
 router.post('/', requireDatabase, protect, reportUpload.single('file'), uploadReport);
+router.post('/text', requireDatabase, protect, uploadReportText);
 router.post('/:id/verify', requireDatabase, protect, verifyReportResults);
 router.post('/:id/cancel-review', requireDatabase, protect, cancelReportReview);
 router.get('/:id/download', requireDatabase, protect, downloadReport);

@@ -32,6 +32,7 @@ export const api = {
       form.append('file', file);
       return data(http.post('/reports', form));
     },
+    uploadText: (text, fileName = 'pasted-report.txt') => data(http.post('/reports/text', { text, fileName })),
     get: (id) => data(http.get(`/reports/${encodeURIComponent(id)}`)),
     verify: (id, results) => data(http.post(`/reports/${encodeURIComponent(id)}/verify`, { results })),
     cancelReview: (id) => data(http.post(`/reports/${encodeURIComponent(id)}/cancel-review`)),
