@@ -18,6 +18,32 @@ const REFERENCE_RE = new RegExp(
 const REFERENCE_UNIT_SUFFIX_RE = /\s*([A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)$/;
 const METADATA_PARAMETER_RE = /^(?:report\s*date|sample\s*date|collection\s*date|date\s*of\s*birth|dob|patient\s*id|patient\s*name|mrn|age|gender|sex|phone|mobile|address|doctor|physician|referred\s*by|lab\s*id|specimen|page)\b/i;
 
+// Markdown tables separate cells with pipes and use a `|---|` alignment row.
+// Flattening a row to its cell text lets the existing whitespace parsers read
+// it unchanged; the separator row carries no values and is dropped.
+const MARKDOWN_SEPARATOR_RE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/;
+const MARKDOWN_EMPHASIS_RE = /\*\*|__|`/g;
+
+function normalizeMarkdownRow(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed.includes('|')) return line;
+  if (MARKDOWN_SEPARATOR_RE.test(trimmed)) return '';
+
+  // A pipe inside ordinary prose is not a table row. Only lines that are
+  // fenced by pipes, or that separate at least three cells, are flattened.
+  const pipeCount = (trimmed.match(/\|/g) || []).length;
+  if (!trimmed.startsWith('|') && !trimmed.endsWith('|') && pipeCount < 2) return line;
+
+  const cells = trimmed
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.replace(MARKDOWN_EMPHASIS_RE, '').trim())
+    .filter(Boolean);
+  if (cells.length < 2) return line;
+  return cells.join(' ');
+}
+
 const INLINE_LINE_RE = new RegExp(
   `^\\s*(?<parameter>[A-Za-z][A-Za-z0-9 /().,_-]{1,59}?)\\s*:\\s*(?<value>${NUMBER_SOURCE})\\s*(?<unit>[A-Za-zµμ%][A-Za-zµμ/%0-9^.-]*)?\\s*(?:\\(\\s*(?:ref(?:erence)?\\s*:?\\s*)?(?<reference>[^)]{1,40})\\s*\\))?\\s*(?<flag>[HLN])?\\s*$`,
   'i'
@@ -149,7 +175,8 @@ function parseLabParameters(rawText) {
 
   for (const line of text.split(/\r?\n/)) {
     if (parameters.length >= MAX_PARAMETERS) break;
-    const parsed = parseInlineLine(line) || parseTableLine(line);
+    const normalizedLine = normalizeMarkdownRow(line);
+    const parsed = parseInlineLine(normalizedLine) || parseTableLine(normalizedLine);
     if (!parsed || !Number.isFinite(parsed.numericValue)) continue;
     if (METADATA_PARAMETER_RE.test(parsed.parameter)) continue;
     const key = parsed.parameter.toLowerCase();
@@ -292,6 +319,7 @@ module.exports = {
   parseReference,
   statusFromReference,
   evaluateResultFlag,
+  normalizeMarkdownRow,
   parseLabParameters,
   summarizeParameters,
   extractImageTextWithOcr,

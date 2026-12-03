@@ -96,3 +96,118 @@ test('extractImageTextWithOcr uses PaddleOCR when available and falls back to Te
   assert.equal(paddleOk.text, 'HbA1c 6.8 % 4.0-5.6');
   assert.equal(paddleOk.confidence, 0.98);
 });
+
+// --- Pasted Markdown report text (controller wiring) ---------------------
+// The controller must store the pasted text verbatim while the parser reads it
+// through Markdown table normalization.
+
+const Report = require('../../models/Report');
+const Alert = require('../../models/Alert');
+const { uploadReportText } = require('../../controllers/reports.controller');
+
+const PASTED_USER_ID = '64b000000000000000000001';
+
+const PASTED_MARKDOWN_REPORT = [
+  '# Comprehensive Metabolic Panel',
+  '',
+  '| Test | Result | Unit | Reference Range | Flag |',
+  '|------|--------|------|-----------------|------|',
+  '| Hemoglobin | 13.5 | g/dL | 13.0 - 17.0 | N |',
+  '| HbA1c | 6.8 | % | 4.0 - 5.6 | H |',
+  '| Fasting Glucose | 128 | mg/dL | 70 - 99 | H |',
+  '| Total Cholesterol | 225 | mg/dL | 0 - 200 | H |',
+  '| HDL Cholesterol | 36 | mg/dL | 40 - 60 | L |',
+  '| LDL Cholesterol | 148 | mg/dL | 0 - 100 | H |',
+  '| Triglycerides | 190 | mg/dL | 0 - 150 | H |',
+  '| Creatinine | 0.9 | mg/dL | 0.7 - 1.3 | N |',
+  '| TSH | 2.5 | mIU/L | 0.4 - 4.0 | N |',
+  '| Platelets | 240 | K/uL | 150 - 450 | N |',
+].join('\n');
+
+function stubPersistence() {
+  const originalReportCreate = Report.create;
+  const originalAlertFindOne = Alert.findOne;
+  const originalAlertCreate = Alert.create;
+  const created = [];
+
+  Report.create = async (doc) => {
+    created.push(doc);
+    return { ...doc, _id: '64b0000000000000000000aa', toJSON: () => ({ ...doc, _id: '64b0000000000000000000aa' }) };
+  };
+  Alert.findOne = () => ({ lean: async () => null });
+  Alert.create = async (doc) => ({ ...doc, _id: '64b0000000000000000000bb', toJSON: () => ({ ...doc, _id: '64b0000000000000000000bb' }) });
+
+  return {
+    created,
+    restore() {
+      Report.create = originalReportCreate;
+      Alert.findOne = originalAlertFindOne;
+      Alert.create = originalAlertCreate;
+    },
+  };
+}
+
+function runController(controller, req) {
+  return new Promise((resolve, reject) => {
+    const res = {
+      statusCode: 200,
+      body: null,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = payload; resolve(this); },
+    };
+    controller(req, res, (error) => (error ? reject(error) : resolve(res)));
+  });
+}
+
+test('rejects pasted text that is empty or only whitespace', async () => {
+  const stub = stubPersistence();
+  try {
+    await assert.rejects(
+      () => runController(uploadReportText, { user: { id: PASTED_USER_ID }, app: { locals: {} }, body: { text: '   \n  ' } }),
+      (error) => error.statusCode === 400
+    );
+    assert.equal(stub.created.length, 0, 'nothing is persisted for empty input');
+  } finally {
+    stub.restore();
+  }
+});
+
+test('pasted Markdown report extracts 10 measurements (5 high, 4 normal, 1 low) and keeps the raw text', async () => {
+  const stub = stubPersistence();
+  try {
+    const res = await runController(uploadReportText, {
+      user: { id: PASTED_USER_ID },
+      app: { locals: {} },
+      body: { text: PASTED_MARKDOWN_REPORT, fileName: 'pasted-report.txt' },
+    });
+
+    assert.equal(res.statusCode, 201);
+    const { report } = res.body;
+    assert.equal(report.extractedParameters.length, 10);
+
+    const counts = report.extractedParameters.reduce((acc, item) => {
+      acc[item.status] = (acc[item.status] || 0) + 1;
+      return acc;
+    }, { high: 0, normal: 0, low: 0, unknown: 0 });
+    assert.deepEqual(counts, { high: 5, normal: 4, low: 1, unknown: 0 });
+
+    assert.equal(report.processingStatus, 'review_required');
+    assert.equal(report.verificationStatus, 'review_required');
+    assert.equal(report.fileType, 'txt');
+    assert.equal(report.fileName, 'pasted-report.txt');
+
+    // The raw text is stored exactly as pasted, Markdown syntax included.
+    assert.equal(report.rawTextExtract, PASTED_MARKDOWN_REPORT);
+    assert.ok(report.rawTextExtract.includes('| Hemoglobin | 13.5 | g/dL | 13.0 - 17.0 | N |'));
+
+    for (const item of report.extractedParameters) {
+      for (const field of [item.parameter, item.value, item.unit, item.referenceRange]) {
+        assert.equal(/[|*`_]/.test(field), false, `"${field}" contains Markdown syntax`);
+      }
+    }
+
+    assert.equal(res.body.alertProcessing.count, 6, 'the six flagged values raise alerts');
+  } finally {
+    stub.restore();
+  }
+});
