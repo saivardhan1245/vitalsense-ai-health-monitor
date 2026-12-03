@@ -4,6 +4,10 @@ import { api, getApiError } from '../api';
 import { Badge, Button, EmptyBlock, ErrorBlock, formatDateTime, LoadingBlock, Modal, Notice, PageHeading, Panel, PanelTitle, severityTone } from '../components/ui';
 
 const STATUS_LABELS = {
+  uploaded: 'Uploaded',
+  processing: 'Processing',
+  review_required: 'Review Required',
+  verified: 'Verified',
   processed: 'Text processed',
   no_text: 'No readable text',
   metadata_only: 'Metadata only',
@@ -11,9 +15,9 @@ const STATUS_LABELS = {
 };
 
 function processingTone(status) {
-  if (status === 'processed') return 'success';
+  if (status === 'verified' || status === 'processed') return 'success';
   if (status === 'failed') return 'danger';
-  if (status === 'no_text' || status === 'metadata_only') return 'warning';
+  if (status === 'review_required' || status === 'no_text' || status === 'metadata_only') return 'warning';
   return 'neutral';
 }
 
@@ -29,6 +33,13 @@ export default function ReportsPage() {
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('all');
+  const [trends, setTrends] = useState([]);
+  const [trendsLoading, setTrendsLoading] = useState(false);
+  const [reviewReport, setReviewReport] = useState(null);
+  const [reviewRows, setReviewRows] = useState([]);
+  const [savingReview, setSavingReview] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);

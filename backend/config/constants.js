@@ -49,7 +49,18 @@ const REPORT_FILE_TYPES = ['pdf', 'png', 'jpg'];
 
 const REPORT_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 
-const REPORT_PROCESSING_STATUSES = ['processed', 'no_text', 'metadata_only', 'failed'];
+const REPORT_PROCESSING_STATUSES = [
+  'uploaded',
+  'processing',
+  'review_required',
+  'verified',
+  'processed',
+  'no_text',
+  'metadata_only',
+  'failed',
+];
+
+const REPORT_VERIFICATION_STATUSES = ['unverified', 'review_required', 'verified'];
 
 const REPORT_PARAMETER_STATUSES = ['normal', 'high', 'low', 'unknown'];
 
@@ -105,6 +116,7 @@ module.exports = {
   REPORT_FILE_TYPES,
   REPORT_MIME_TYPES,
   REPORT_PROCESSING_STATUSES,
+  REPORT_VERIFICATION_STATUSES,
   REPORT_PARAMETER_STATUSES,
   SYMPTOM_OPTIONS,
   SYMPTOM_KEYS,

@@ -14,7 +14,13 @@ const pdfParse = require('pdf-parse');
 const Report = require('../models/Report');
 const { getConfig } = require('../config/env');
 const { LIMITS, REPORT_MIME_TYPES } = require('../config/constants');
-const { parseLabParameters, summarizeParameters, MAX_TEXT_LENGTH } = require('../services/reportProcessor');
+const {
+  parseLabParameters,
+  summarizeParameters,
+  evaluateResultFlag,
+  extractImageTextWithOcr,
+  MAX_TEXT_LENGTH,
+} = require('../services/reportProcessor');
 const { processAbnormalReport } = require('../services/alertEngine');
 const ApiError = require('../utils/ApiError');
 const { isValidObjectId } = require('../utils/objectId');
@@ -115,7 +121,8 @@ const uploadReport = asyncHandler(async function uploadReport(req, res) {
 
   let rawTextExtract = '';
   let extractedParameters = [];
-  let processingStatus = fileType === 'pdf' ? 'no_text' : 'metadata_only';
+  let processingStatus = 'no_text';
+  let verificationStatus = 'unverified';
   let summary;
 
   try {
@@ -123,16 +130,30 @@ const uploadReport = asyncHandler(async function uploadReport(req, res) {
       const extraction = await extractPdfReport(req.file.buffer);
       rawTextExtract = extraction.rawTextExtract;
       extractedParameters = extraction.extractedParameters;
-      processingStatus = extraction.processingStatus;
+      processingStatus = extractedParameters.length > 0 ? 'review_required' : extraction.processingStatus;
+      verificationStatus = extractedParameters.length > 0 ? 'review_required' : 'unverified';
       summary = extraction.summary;
     } else {
-      summary = 'Image stored securely. Automatic OCR is not enabled, so no values were extracted or inferred.';
+      const ocr = await extractImageTextWithOcr(req.file.buffer);
+      rawTextExtract = ocr.text;
+      extractedParameters = rawTextExtract ? parseLabParameters(rawTextExtract) : [];
+      if (ocr.confidence !== null) {
+        extractedParameters = extractedParameters.map((p) => ({ ...p, confidence: ocr.confidence }));
+      }
+      processingStatus = extractedParameters.length > 0 ? 'review_required' : (ocr.error ? 'failed' : 'no_text');
+      verificationStatus = extractedParameters.length > 0 ? 'review_required' : 'unverified';
+      summary = extractedParameters.length > 0
+        ? summarizeParameters(extractedParameters)
+        : (ocr.error
+          ? 'Image stored securely, but OCR could not extract readable text.'
+          : 'Image stored securely. No readable laboratory parameters were detected.');
     }
   } catch (_error) {
     processingStatus = 'failed';
+    verificationStatus = 'unverified';
     rawTextExtract = '';
     extractedParameters = [];
-    summary = 'PDF text extraction could not be completed. The original file is retained; no measurements were inferred.';
+    summary = 'Document extraction could not be completed. The original file is retained; no measurements were inferred.';
   }
 
   let report;
@@ -146,6 +167,7 @@ const uploadReport = asyncHandler(async function uploadReport(req, res) {
       fileSize: req.file.buffer.length,
       sha256: crypto.createHash('sha256').update(req.file.buffer).digest('hex'),
       processingStatus,
+      verificationStatus,
       extractedParameters,
       summary,
       aiSummary: '',
@@ -225,6 +247,105 @@ const deleteReport = asyncHandler(async function deleteReport(req, res) {
   res.json({ deleted: true, reportId: String(report._id) });
 });
 
+const verifyReportResults = asyncHandler(async function verifyReportResults(req, res) {
+  const report = await lookupOwnedReport(req.params.id, req.user.id);
+  const incoming = Array.isArray(req.body?.results) ? req.body.results : null;
+  if (!incoming || incoming.length === 0) {
+    throw ApiError.badRequest('Provide at least one reviewed laboratory result to verify.');
+  }
+
+  const verifiedResults = [];
+  for (let i = 0; i < incoming.length; i += 1) {
+    const item = incoming[i] || {};
+    const testName = String(item.testName || item.parameter || '').trim();
+    const value = String(item.value ?? '').trim();
+    if (!testName || !value) {
+      throw ApiError.badRequest(`Row ${i + 1} must include both a test name and a result value.`);
+    }
+    const unit = String(item.unit || '').trim();
+    const referenceRange = String(item.referenceRange || '').trim();
+    const reportedFlag = String(item.reportedFlag || '').trim().toUpperCase();
+    const numericVal = Number(value);
+    const numericValue = Number.isFinite(numericVal) && value !== '' ? numericVal : null;
+    const testDate = item.testDate ? new Date(item.testDate) : report.createdAt;
+    const validDate = testDate instanceof Date && !Number.isNaN(testDate.getTime()) ? testDate : report.createdAt;
+    const calculatedFlag = evaluateResultFlag(value, referenceRange, unit);
+
+    verifiedResults.push({
+      testName,
+      value,
+      numericValue,
+      unit,
+      referenceRange,
+      testDate: validDate,
+      reportedFlag: ['H', 'L', 'N'].includes(reportedFlag) ? reportedFlag : '',
+      calculatedFlag,
+      verificationStatus: 'verified',
+    });
+  }
+
+  report.verifiedResults = verifiedResults;
+  report.verificationStatus = 'verified';
+  report.processingStatus = 'verified';
+  report.verifiedAt = new Date();
+  await report.save();
+
+  res.json({ report: report.toJSON() });
+});
+
+const cancelReportReview = asyncHandler(async function cancelReportReview(req, res) {
+  const report = await lookupOwnedReport(req.params.id, req.user.id);
+  if (report.verificationStatus !== 'verified') {
+    report.verificationStatus = 'unverified';
+    await report.save();
+  }
+  res.json({ report: report.toJSON() });
+});
+
+const getVerifiedLabTrends = asyncHandler(async function getVerifiedLabTrends(req, res) {
+  const reports = await Report.find({
+    user: req.user.id,
+    verificationStatus: 'verified',
+    'verifiedResults.0': { $exists: true },
+  })
+    .select('fileName createdAt verifiedAt verifiedResults')
+    .sort({ createdAt: 1 })
+    .lean();
+
+  const seriesMap = new Map();
+  for (const report of reports) {
+    for (const item of report.verifiedResults || []) {
+      if (item.numericValue === null || !Number.isFinite(item.numericValue)) continue;
+      const unitKey = String(item.unit || '').trim().toLowerCase();
+      const key = `${item.testName.trim().toLowerCase()}::${unitKey}`;
+      if (!seriesMap.has(key)) {
+        seriesMap.set(key, {
+          testName: item.testName.trim(),
+          unit: String(item.unit || '').trim(),
+          points: [],
+        });
+      }
+      const date = item.testDate || report.verifiedAt || report.createdAt;
+      seriesMap.get(key).points.push({
+        date: new Date(date).toISOString(),
+        value: item.numericValue,
+        referenceRange: item.referenceRange || '',
+        calculatedFlag: item.calculatedFlag || 'unknown',
+        reportedFlag: item.reportedFlag || '',
+        reportId: String(report._id),
+        fileName: report.fileName,
+      });
+    }
+  }
+
+  const series = Array.from(seriesMap.values()).map((entry) => ({
+    ...entry,
+    points: entry.points.sort((a, b) => new Date(a.date) - new Date(b.date)),
+  }));
+
+  res.json({ series });
+});
+
 module.exports = {
   detectFileType,
   sanitizeOriginalFileName,
@@ -235,4 +356,7 @@ module.exports = {
   getReport,
   downloadReport,
   deleteReport,
+  verifyReportResults,
+  cancelReportReview,
+  getVerifiedLabTrends,
 };

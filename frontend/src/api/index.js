@@ -33,6 +33,9 @@ export const api = {
       return data(http.post('/reports', form));
     },
     get: (id) => data(http.get(`/reports/${encodeURIComponent(id)}`)),
+    verify: (id, results) => data(http.post(`/reports/${encodeURIComponent(id)}/verify`, { results })),
+    cancelReview: (id) => data(http.post(`/reports/${encodeURIComponent(id)}/cancel-review`)),
+    trends: () => data(http.get('/reports/trends')),
     download: (id) => http.get(`/reports/${encodeURIComponent(id)}/download`, { responseType: 'blob' }),
     remove: (id) => data(http.delete(`/reports/${encodeURIComponent(id)}`)),
   },

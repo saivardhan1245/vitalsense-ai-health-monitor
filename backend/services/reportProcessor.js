@@ -179,11 +179,70 @@ function summarizeParameters(parameters = []) {
   return parts.join(' ');
 }
 
+/**
+ * Safe abnormal result detection for a single lab result.
+ * Respects units: if the reference range specifies a unit that differs from
+ * the result's unit, returns 'unknown' rather than comparing incompatible units.
+ */
+function evaluateResultFlag(value, referenceRange, unit = '') {
+  const num = typeof value === 'number' ? value : Number(String(value || '').trim());
+  if (!Number.isFinite(num)) return 'unknown';
+  const refText = String(referenceRange || '').trim();
+  if (!refText) return 'unknown';
+
+  const unitMatch = REFERENCE_UNIT_SUFFIX_RE.exec(refText.replace(/^(?:ref(?:erence)?\s*:?\s*)/i, '').trim());
+  const refUnit = unitMatch ? unitMatch[1].trim().toLowerCase() : '';
+  const valUnit = String(unit || '').trim().toLowerCase();
+  if (refUnit && valUnit && refUnit !== valUnit) {
+    return 'unknown';
+  }
+
+  return statusFromReference(num, refText);
+}
+
+async function extractImageTextWithOcr(buffer, options = {}) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return { text: '', confidence: null, error: 'Empty image buffer' };
+  }
+  const recognize = options.recognize || (async (buf) => {
+    const { createWorker } = require('tesseract.js');
+    const worker = await createWorker('eng');
+    try {
+      const result = await worker.recognize(buf);
+      return {
+        text: result?.data?.text || '',
+        confidence: typeof result?.data?.confidence === 'number' ? Math.round(result.data.confidence) / 100 : null,
+      };
+    } finally {
+      await worker.terminate();
+    }
+  });
+
+  try {
+    const res = await recognize(buffer);
+    return {
+      text: String(res?.text || '').slice(0, MAX_TEXT_LENGTH),
+      confidence: typeof res?.confidence === 'number'
+        ? (res.confidence > 1 ? Math.round(res.confidence) / 100 : res.confidence)
+        : null,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      text: '',
+      confidence: null,
+      error: err?.message || 'OCR extraction failed',
+    };
+  }
+}
+
 module.exports = {
   MAX_TEXT_LENGTH,
   MAX_PARAMETERS,
   parseReference,
   statusFromReference,
+  evaluateResultFlag,
   parseLabParameters,
   summarizeParameters,
+  extractImageTextWithOcr,
 };
