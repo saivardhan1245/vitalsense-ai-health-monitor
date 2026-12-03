@@ -496,7 +496,7 @@ def run_ocr():
                         "box": box,
                     })
 
-        full_text = "\n".join(item["text"] for item in lines)
+        full_text = _reconstruct_ocr_rows(lines)
         avg_conf = round(sum(confidences) / len(confidences), 4) if confidences else None
         return jsonify({
             "engine": "paddleocr",
