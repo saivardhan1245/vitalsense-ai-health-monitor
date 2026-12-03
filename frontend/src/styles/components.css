@@ -906,3 +906,8 @@
   .modal-footer { padding: 12px 17px calc(12px + env(safe-area-inset-bottom)); }
   .state-error { align-items: flex-start; flex-wrap: wrap; }
 }
+
+.button-primary,
+.brand-mark {
+  background-image: var(--gradient-accent);
+}
