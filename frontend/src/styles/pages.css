@@ -181,7 +181,7 @@
 .report-meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 4px; color: var(--muted-2); font-size: 11px; }
 .report-main p { overflow: hidden; max-width: 640px; margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; text-overflow: ellipsis; }
 .report-facts { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
-.report-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.report-actions { display: flex; flex-shrink: 0; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
 .report-actions .button { padding: 0 7px; }
 .report-detail-content { display: grid; gap: 14px; }
 .report-detail-summary p { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
