@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import AppShell from './components/AppShell';
 import { LoadingBlock } from './components/ui';
 import AlertsPage from './pages/AlertsPage';
+import AssistantPage from './pages/AssistantPage';
 import DashboardPage from './pages/DashboardPage';
 import EmergencyQRPage from './pages/EmergencyQRPage';
 import LoginPage from './pages/LoginPage';
@@ -58,6 +59,7 @@ function ApplicationRoutes() {
           <Route path="/reminders" element={<RemindersPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/emergency" element={<EmergencyQRPage />} />
+          <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>

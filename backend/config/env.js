@@ -117,10 +117,10 @@ function loadConfig(options = {}) {
     problems.push('BCRYPT_ROUNDS must be between 10 and 15.');
   }
 
-  const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
-  const aiAssistantModel = (process.env.AI_ASSISTANT_MODEL || 'gemini-2.0-flash').trim();
-  if (!/^[a-zA-Z0-9._-]{1,100}$/.test(aiAssistantModel)) {
-    problems.push('AI_ASSISTANT_MODEL must be a simple model identifier.');
+  const groqApiKey = (process.env.GROQ_API_KEY || '').trim();
+  const groqModel = (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim();
+  if (!/^[a-zA-Z0-9._\/-]{1,100}$/.test(groqModel)) {
+    problems.push('GROQ_MODEL must be a valid model identifier.');
   }
   const maxUploadMb = toInteger(process.env.MAX_UPLOAD_MB, 10);
   if (maxUploadMb < 1 || maxUploadMb > 50) {
@@ -149,8 +149,8 @@ function loadConfig(options = {}) {
     mlServiceTimeoutMs: toInteger(process.env.ML_SERVICE_TIMEOUT_MS, 8000),
     clientOrigins: Object.freeze([...clientOrigins]),
     bcryptRounds,
-    geminiApiKey,
-    aiAssistantModel,
+    groqApiKey,
+    groqModel,
     maxUploadMb,
     uploadDir: path.join(__dirname, '..', 'uploads'),
     /** Reverse-proxy hop count for express-rate-limit (0 = direct connections). */

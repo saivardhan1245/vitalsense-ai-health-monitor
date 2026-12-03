@@ -213,6 +213,33 @@ function validateReportListQuery(query = {}) {
   return { limit, processingStatus };
 }
 
+function validateAssistantChat(body) {
+  const errors = new FieldErrors();
+  const payload = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const message = readString(payload.message, { field: 'message', errors, required: true, min: 1, max: 2000 });
+  const includeHealthContext = payload.includeHealthContext === undefined
+    ? false
+    : readBoolean(payload.includeHealthContext, { field: 'includeHealthContext', errors, fallback: false });
+
+  const history = [];
+  if (payload.history !== undefined) {
+    if (!Array.isArray(payload.history)) {
+      errors.add('history', 'Conversation history must be an array.');
+    } else {
+      const recent = payload.history.slice(-20);
+      for (const item of recent) {
+        if (!item || typeof item !== 'object') continue;
+        const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null;
+        const content = typeof item.content === 'string' ? item.content.trim().slice(0, 2000) : '';
+        if (role && content) history.push({ role, content });
+      }
+    }
+  }
+
+  errors.throwIfAny('Assistant request failed validation.');
+  return { message, includeHealthContext, history };
+}
+
 module.exports = {
   FREQUENCY_TIME_COUNTS,
   normalizeLocalDate,
@@ -223,4 +250,5 @@ module.exports = {
   validateReminderListQuery,
   validateDoseMark,
   validateReportListQuery,
+  validateAssistantChat,
 };

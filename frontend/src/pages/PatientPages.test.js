@@ -34,6 +34,7 @@ import ReportsPage from './ReportsPage';
 import RemindersPage from './RemindersPage';
 import AlertsPage from './AlertsPage';
 import EmergencyQRPage from './EmergencyQRPage';
+import AssistantPage from './AssistantPage';
 import ProfilePage from './ProfilePage';
 import NotFoundPage from './NotFoundPage';
 
@@ -234,6 +235,33 @@ test('emergency QR encodes only the selected populated profile fields locally', 
   expect(await screen.findByAltText(/QR code generated/)).toHaveAttribute('src', 'data:image/png;base64,test-qr');
   expect(QRCode.toDataURL).toHaveBeenCalledWith(expect.stringContaining('Name: Meera Rao'), expect.objectContaining({ width: 320 }));
   expect(screen.getByText(/Emergency contact: Kiran Rao/)).toBeInTheDocument();
+});
+
+test('assistant supports new chat, sending messages, error retry, and history', async () => {
+  localStorage.clear();
+  api.assistant.status.mockResolvedValue({ available: true });
+  api.assistant.chat
+    .mockRejectedValueOnce(new Error('Temporary error'))
+    .mockResolvedValueOnce({
+      available: true,
+      reply: 'Normal resting blood pressure is around **120/80 mmHg**.',
+      disclaimer: 'Educational only.',
+      healthContextIncluded: false,
+    });
+
+  renderPage(AssistantPage, '/assistant');
+  expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
+
+  const input = screen.getByLabelText('Message input');
+  fireEvent.change(input, { target: { value: 'What is normal BP?' } });
+  fireEvent.click(screen.getByLabelText('Send message'));
+
+  expect(await screen.findByRole('button', { name: /Retry/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+  expect(await screen.findByText(/120\/80 mmHg/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /New chat/i }));
+  expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
 });
 
 test('profile loads account fields and saves only values supported by the profile API', async () => {

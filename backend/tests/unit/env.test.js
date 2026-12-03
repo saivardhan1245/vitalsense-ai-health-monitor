@@ -67,8 +67,8 @@ test('loads a valid configuration', () => {
   assert.equal(config.mlServiceUrl, 'http://127.0.0.1:9100');
   assert.deepEqual(config.clientOrigins, ['http://localhost:4321']);
   assert.equal(config.bcryptRounds, 12);
-  assert.equal(config.geminiApiKey, '');
-  assert.equal(config.aiAssistantModel, 'gemini-2.0-flash');
+  assert.equal(config.groqApiKey, '');
+  assert.equal(config.groqModel, 'openai/gpt-oss-20b');
   assert.equal(config.trustProxy, 0);
   assert.ok(Object.isFrozen(config), 'configuration should be frozen');
 });
