@@ -155,7 +155,6 @@ export default function DashboardPage() {
           <PanelTitle title="Quick actions" description="Keep your health record current." />
           <div className="quick-action-list">
             <Link to="/vitals" className="quick-action"><span className="quick-action-icon action-teal"><Plus size={18} /></span><span><strong>Record a vital</strong><small>Add a reading to your timeline</small></span><ArrowRight size={16} /></Link>
-            <Link to="/reports" className="quick-action"><span className="quick-action-icon action-blue"><Activity size={18} /></span><span><strong>Upload a report</strong><small>Keep a copy of a lab report</small></span><ArrowRight size={16} /></Link>
             <Link to="/reminders" className="quick-action"><span className="quick-action-icon action-purple"><Bell size={18} /></span><span><strong>Check reminders</strong><small>Review your medication schedule</small></span><ArrowRight size={16} /></Link>
           </div>
         </Panel>

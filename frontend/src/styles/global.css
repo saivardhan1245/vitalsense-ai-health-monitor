@@ -200,3 +200,14 @@ hr {
     transition-duration: 0.01ms !important;
   }
 }
+
+html, body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-image: var(--gradient-bg);
+  background-attachment: fixed;
+}

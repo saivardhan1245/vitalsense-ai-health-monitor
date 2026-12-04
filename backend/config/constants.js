@@ -26,12 +26,18 @@ const RISK_LEVELS = ['Low', 'Moderate', 'High'];
 /** ML risk classification thresholds, in percent. */
 const RISK_THRESHOLDS = Object.freeze({ high: 70, moderate: 35 });
 
+// 'abnormal_report' is a legacy compatibility value: report alerts are no longer
+// generated (Reports/OCR was removed), but existing stored alerts still validate
+// against this enum and the UI renders them through its fallback label.
+// 'personal_baseline_deviation' is raised by the personal baseline engine when a
+// reading departs from the patient's own historical pattern (Phase 2).
 const ALERT_TYPES = [
   'abnormal_vital',
   'worsening_trend',
   'high_ml_risk',
   'abnormal_report',
   'medicine_reminder',
+  'personal_baseline_deviation',
 ];
 
 const ALERT_SEVERITIES = ['info', 'warning', 'critical'];
@@ -44,14 +50,6 @@ const REMINDER_FREQUENCIES = [
   'three_times_daily',
   'as_needed',
 ];
-
-const REPORT_FILE_TYPES = ['pdf', 'png', 'jpg'];
-
-const REPORT_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-
-const REPORT_PROCESSING_STATUSES = ['processed', 'no_text', 'metadata_only', 'failed'];
-
-const REPORT_PARAMETER_STATUSES = ['normal', 'high', 'low', 'unknown'];
 
 /**
  * Canonical symptom keys. The frontend renders these as selectable chips and
@@ -89,7 +87,6 @@ const LIMITS = Object.freeze({
   alertsMax: 200,
   predictionsDefault: 50,
   remindersMax: 100,
-  reportsMax: 100,
 });
 
 module.exports = {
@@ -102,10 +99,6 @@ module.exports = {
   ALERT_SEVERITIES,
   REMINDER_STATUSES,
   REMINDER_FREQUENCIES,
-  REPORT_FILE_TYPES,
-  REPORT_MIME_TYPES,
-  REPORT_PROCESSING_STATUSES,
-  REPORT_PARAMETER_STATUSES,
   SYMPTOM_OPTIONS,
   SYMPTOM_KEYS,
   CHEST_PAIN_SYMPTOMS,

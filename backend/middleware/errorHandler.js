@@ -59,15 +59,6 @@ function errorHandler(err, req, res, next) {
     message = 'This origin is not allowed to call the API. Add it to CLIENT_URL in backend/.env.';
   }
 
-  // Multer upload errors (report uploads) ------------------------------------
-  if (err.name === 'MulterError') {
-    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-    message =
-      err.code === 'LIMIT_FILE_SIZE'
-        ? 'The uploaded file is too large.'
-        : `Upload failed: ${err.message}`;
-  }
-
   const isUnexpected = statusCode >= 500;
   if (isUnexpected) {
     console.error(`[error] ${req.method} ${req.originalUrl} -> ${statusCode}: ${err.message}`);

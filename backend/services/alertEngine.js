@@ -10,6 +10,7 @@ const Alert = require('../models/Alert');
 const Vitals = require('../models/Vitals');
 const { alertableFindings, evaluateVitals } = require('../utils/vitalRanges');
 const { analyzeTrends } = require('../utils/trendAnalysis');
+const { analyzePersonalBaselines, MIN_BASELINE_READINGS } = require('../utils/personalBaseline');
 
 function isDuplicateKey(error) {
   return Boolean(error && error.code === 11000);
@@ -120,6 +121,80 @@ async function processVitalsReading({ userId, reading, emitHealthAlert }) {
   return { alerts: generated, trendSignals: trends };
 }
 
+/**
+ * Raise one alert per metrics whose newest reading starts a personal-baseline
+ * deviation episode.
+ *
+ * Deduplication is anchored to the reading where the episode began rather than
+ * to the current reading, so a deviation that persists across many readings
+ * produces a single alert instead of one per save. A new episode later produces
+ * a new anchor and therefore a new alert.
+ */
+async function processPersonalBaselineDeviations({
+  userId,
+  reading,
+  emitHealthAlert,
+  VitalsModel = Vitals,
+  AlertModel = Alert,
+}) {
+  if (!reading || !reading._id) throw new TypeError('A persisted vitals reading is required.');
+
+  const readingTime = new Date(reading.recordedAt || reading.createdAt || Date.now());
+  const history = await VitalsModel.find({
+    user: userId,
+    recordedAt: { $lte: readingTime },
+  })
+    .sort({ recordedAt: -1, _id: -1 })
+    .limit(120)
+    .lean();
+  history.reverse();
+
+  const analysis = analyzePersonalBaselines(history);
+  const generated = [];
+
+  for (const result of analysis.metrics) {
+    if (result.status !== 'unusual' || !result.deviation) continue;
+    // Only alert when the reading being saved is the one that started the
+    // episode. Comparing against this reading's own id (rather than the
+    // series' newest entry) means a later reading that does not carry this
+    // metric cannot re-raise an older episode's alert.
+    if (result.deviation.episodeAnchorId !== String(reading._id)) continue;
+
+    const anchor = result.deviation.episodeAnchorId || String(reading._id);
+    const severity = result.withinApplicationReferenceRange ? 'info' : 'warning';
+    const direction = result.latest.direction === 'above' ? 'above' : 'below';
+
+    const alert = await createAlertOnce({
+      userId,
+      type: 'personal_baseline_deviation',
+      severity,
+      message:
+        `Your ${result.label.toLowerCase()} of ${result.latest.value} ${result.unit} is ${direction} your personal ` +
+        `baseline of ${result.baseline.median} ${result.unit}. This is unusual for you, not a diagnosis.`,
+      meta: {
+        source: 'personal-baseline',
+        metric: result.metric,
+        label: result.label,
+        value: result.latest.value,
+        unit: result.unit,
+        baselineMedian: result.baseline.median,
+        usualLow: result.baseline.usualLow,
+        usualHigh: result.baseline.usualHigh,
+        robustZ: result.latest.robustZ,
+        template: result.baseline.sampleCount >= MIN_BASELINE_READINGS ? 'established' : 'sparse',
+        readingId: String(reading._id),
+        recordedAt: readingTime.toISOString(),
+      },
+      dedupeKey: `baseline:${result.metric}:${anchor}`,
+      emitHealthAlert,
+      AlertModel,
+    });
+    if (alert.created) generated.push(alert.alert);
+  }
+
+  return { alerts: generated, analysis };
+}
+
 async function processHighRiskPrediction({ userId, batchId, score, category, components, emitHealthAlert }) {
   if (score < 70) return { alert: null, created: false };
   const severity = score >= 85 ? 'critical' : 'warning';
@@ -132,33 +207,6 @@ async function processHighRiskPrediction({ userId, batchId, score, category, com
     dedupeKey: `prediction:${batchId}`,
     emitHealthAlert,
   });
-}
-
-async function processAbnormalReport({ userId, report, emitHealthAlert }) {
-  const generated = [];
-  const parameters = report.extractedParameters || [];
-  for (const parameter of parameters) {
-    if (!['high', 'low'].includes(parameter.status)) continue;
-    const result = await createAlertOnce({
-      userId,
-      type: 'abnormal_report',
-      severity: 'warning',
-      message: `${parameter.parameter} was flagged ${parameter.status} in the uploaded report${parameter.referenceRange ? ` (reference ${parameter.referenceRange})` : ''}. Discuss it with a clinician.`,
-      meta: {
-        source: 'report',
-        reportId: String(report._id),
-        parameter: parameter.parameter,
-        value: parameter.value,
-        unit: parameter.unit,
-        referenceRange: parameter.referenceRange,
-        status: parameter.status,
-      },
-      dedupeKey: `report:${report._id}:${parameter.parameter.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      emitHealthAlert,
-    });
-    if (result.created) generated.push(result.alert);
-  }
-  return generated;
 }
 
 async function processReminderAlert({ reminder, scheduledFor, userId, missed = false, emitHealthAlert }) {
@@ -190,7 +238,7 @@ async function processReminderAlert({ reminder, scheduledFor, userId, missed = f
 module.exports = {
   createAlertOnce,
   processVitalsReading,
+  processPersonalBaselineDeviations,
   processHighRiskPrediction,
-  processAbnormalReport,
   processReminderAlert,
 };

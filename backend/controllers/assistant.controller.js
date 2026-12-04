@@ -1,64 +1,121 @@
-/** Authenticated, optional AI-assisted educational chat. */
-
-const User = require('../models/User');
-const Vitals = require('../models/Vitals');
+/** Authenticated assistant status and chat endpoints. */
+const Vital = require('../models/Vitals');
 const Prediction = require('../models/Prediction');
+const asyncHandler = require('../utils/asyncHandler');
 const { getConfig } = require('../config/env');
 const { askAssistant, ASSISTANT_NAME, UNCONFIGURED_REPLY } = require('../services/assistantService');
-const asyncHandler = require('../utils/asyncHandler');
+const { analyzePersonalBaselines } = require('../utils/personalBaseline');
 
-const CONTEXT_FIELDS = ['systolic', 'diastolic', 'glucose', 'heartRate', 'spo2', 'temperature', 'bmi', 'weight', 'symptoms'];
+/** How many readings are considered when summarising the personal baseline. */
+const BASELINE_CONTEXT_READINGS = 120;
+
+/**
+ * Reduce the existing `analyzePersonalBaselines` output to a compact summary
+ * for the assistant. This does not compute anything new: it copies the values
+ * the baseline module already produced and never fills in a missing one.
+ *
+ * Only metrics with an established baseline are listed. A metric without
+ * enough history is reported as insufficient data rather than given an
+ * invented range.
+ */
+function summariseBaselineForAssistant(analysis) {
+  if (!analysis || !Array.isArray(analysis.metrics)) return null;
+
+  const metrics = analysis.metrics;
+  const established = metrics.filter((metric) => metric.baseline && metric.latest);
+
+  return {
+    kind: 'application-tuned personal baseline',
+    disclaimer:
+      'A personal baseline is computed from this patient\'s own recorded readings. It is application-tuned ' +
+      'monitoring, not a clinical reference range and not a diagnosis.',
+    metrics: established.map((metric) => ({
+      metric: metric.metric,
+      label: metric.label,
+      unit: metric.unit,
+      usualLow: metric.baseline.usualLow,
+      usualHigh: metric.baseline.usualHigh,
+      latest: metric.latest.value,
+      status: metric.status,
+      recentTrend: metric.recentTrend ? metric.recentTrend.direction : 'unknown',
+      sampleCount: metric.baseline.sampleCount,
+    })),
+    insufficientData: metrics
+      .filter((metric) => !metric.baseline)
+      .map((metric) => ({
+        metric: metric.metric,
+        label: metric.label,
+        status: metric.status,
+        reason:
+          metric.status === 'no_reading'
+            ? 'no readings recorded'
+            : `insufficient data (needs ${metric.requiredDataPoints} readings)`,
+        dataPoints: metric.dataPoints,
+      })),
+  };
+}
 
 async function loadRecentHealthContext(userId) {
-  const [user, reading, latestPrediction] = await Promise.all([
-    User.findById(userId).select('isDemo').lean(),
-    Vitals.findOne({ user: userId }).sort({ recordedAt: -1, _id: -1 }).lean(),
-    Prediction.findOne({ user: userId }).sort({ createdAt: -1, _id: -1 }).lean(),
+  const [latestVital, latestPrediction, baselineReadings] = await Promise.all([
+    Vital.findOne({ user: userId }).sort({ recordedAt: -1 }).lean(),
+    Prediction.findOne({ user: userId }).sort({ createdAt: -1 }).lean(),
+    // Same owner-scoped history the alerts engine and the PDF use.
+    Vital.find({ user: userId }).sort({ recordedAt: -1, _id: -1 }).limit(BASELINE_CONTEXT_READINGS).lean(),
   ]);
 
-  const context = {
-    dataNotice: user?.isDemo ? 'This account is marked as demo data; its values are synthetic and not clinically validated.' : undefined,
-    latestVitals: null,
-    latestModelRisk: null,
+  const baselineHistory = Array.isArray(baselineReadings) ? baselineReadings.slice().reverse() : [];
+  const baseline = baselineHistory.length
+    ? summariseBaselineForAssistant(analyzePersonalBaselines(baselineHistory))
+    : null;
+
+  return {
+    // Field names must match backend/models/Vitals.js exactly (`systolic`,
+    // `glucose`, `spo2`), otherwise the values are undefined and silently drop
+    // out of the JSON sent to the model.
+    latestVital: latestVital
+      ? {
+          recordedAt: latestVital.recordedAt,
+          heartRate: latestVital.heartRate,
+          systolic: latestVital.systolic,
+          diastolic: latestVital.diastolic,
+          glucose: latestVital.glucose,
+          spo2: latestVital.spo2,
+          temperature: latestVital.temperature,
+          symptoms: latestVital.symptoms,
+        }
+      : null,
+    latestExperimentalPrediction: latestPrediction
+      ? {
+          disease: latestPrediction.disease,
+          riskLevel: latestPrediction.riskLevel,
+          disclaimer: 'Experimental ML prediction only; not clinically validated.',
+        }
+      : null,
+    personalBaseline: baseline,
   };
-
-  if (reading) {
-    const values = {};
-    for (const field of CONTEXT_FIELDS) {
-      if (field === 'symptoms') values.symptoms = Array.isArray(reading.symptoms) ? reading.symptoms : [];
-      else if (typeof reading[field] === 'number' && Number.isFinite(reading[field])) values[field] = reading[field];
-    }
-    context.latestVitals = { recordedAt: reading.recordedAt, values };
-  }
-
-  if (latestPrediction && !String(latestPrediction.modelUsed || '').startsWith('demo-seed')) {
-    const predictions = await Prediction.find({ user: userId, batchId: latestPrediction.batchId })
-      .select('diseaseKey probability riskLevel healthRiskScore')
-      .lean();
-    context.latestModelRisk = {
-      healthRiskScore: latestPrediction.healthRiskScore,
-      predictions: predictions.map(({ diseaseKey, probability, riskLevel }) => ({ diseaseKey, probability, riskLevel })),
-    };
-  }
-
-  return context;
 }
 
 const assistantStatus = asyncHandler(async function assistantStatus(_req, res) {
-  const configured = Boolean(getConfig().geminiApiKey);
+  const configured = Boolean(getConfig().groqApiKey);
   res.json({
-    assistantName: ASSISTANT_NAME,
     available: configured,
+    assistantName: ASSISTANT_NAME,
     message: configured ? 'The assistant is configured.' : UNCONFIGURED_REPLY,
   });
 });
 
 const chat = asyncHandler(async function chat(req, res) {
   const healthContext = req.body.includeHealthContext
-    ? await loadRecentHealthContext(req.user.id)
+    ? await loadRecentHealthContext(req.user._id)
     : null;
-  const result = await askAssistant({ message: req.body.message, healthContext });
-  res.json({ ...result, healthContextIncluded: Boolean(healthContext) });
+
+  const result = await askAssistant({
+    message: req.body.message,
+    history: req.body.history,
+    healthContext,
+  });
+
+  res.json(result);
 });
 
 module.exports = { loadRecentHealthContext, assistantStatus, chat };

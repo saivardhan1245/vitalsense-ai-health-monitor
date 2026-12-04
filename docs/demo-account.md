@@ -13,11 +13,11 @@ npm run seed
 
 ### What `npm run seed` Does
 
-- **Idempotent reset:** Finds any existing user with `demo@vitalsense.ai` and removes only that demo user's records (`Vitals`, `Prediction`, `Report`, `Reminder`, `Alert`, and `User`). Real patient records are never modified.
+- **Idempotent reset:** Finds any existing user with `demo@vitalsense.ai` and removes only that demo user's records (`Vitals`, `Prediction`, `Reminder`, `Alert`, and `User`). Real patient records are never modified.
 - **Synthetic patient profile:** Creates `Ananya Rao` (`isDemo: true`) with sample demographics, allergies, conditions, current medications, and an emergency contact.
 - **14-day vitals series:** Seeds 14 deterministic daily readings showing a gradual worsening pattern.
 - **Prediction history:** Generates up to 2 prediction batches via the ML service (if the ML service is unavailable, prediction rows are skipped rather than fabricated).
-- **Sample report, reminders, and alerts:** Seeds 1 synthetic lab report, 2 medication reminders with dose history, and alerts derived from the seeded vitals, report findings, and reminder events.
+- **Reminders and alerts:** Seeds 2 medication reminders with dose history and alerts derived from the seeded vitals and reminder events.
 
 ## Demo Credentials (Local / Controlled Demo Only)
 

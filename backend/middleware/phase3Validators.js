@@ -6,7 +6,6 @@
 const {
   LIMITS,
   REMINDER_FREQUENCIES,
-  REPORT_PROCESSING_STATUSES,
 } = require('../config/constants');
 const ApiError = require('../utils/ApiError');
 const { isValidObjectId } = require('../utils/objectId');
@@ -198,30 +197,31 @@ function validateDoseMark(body) {
   return { scheduledFor, status };
 }
 
-function validateReportListQuery(query = {}) {
-  const errors = new FieldErrors();
-  const limit = readQueryInt(query.limit, {
-    field: 'limit',
-    fallback: LIMITS.reportsMax,
-    min: 1,
-    max: LIMITS.reportsMax,
-  });
-  const processingStatus = query.processingStatus
-    ? readEnum(query.processingStatus, { field: 'processingStatus', allowed: REPORT_PROCESSING_STATUSES, errors })
-    : null;
-  errors.throwIfAny('Invalid report query parameters.');
-  return { limit, processingStatus };
-}
-
 function validateAssistantChat(body) {
   const errors = new FieldErrors();
   const payload = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const message = readString(payload.message, { field: 'message', errors, required: true, min: 1, max: 1600 });
+  const message = readString(payload.message, { field: 'message', errors, required: true, min: 1, max: 2000 });
   const includeHealthContext = payload.includeHealthContext === undefined
     ? false
     : readBoolean(payload.includeHealthContext, { field: 'includeHealthContext', errors, fallback: false });
+
+  const history = [];
+  if (payload.history !== undefined) {
+    if (!Array.isArray(payload.history)) {
+      errors.add('history', 'Conversation history must be an array.');
+    } else {
+      const recent = payload.history.slice(-20);
+      for (const item of recent) {
+        if (!item || typeof item !== 'object') continue;
+        const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null;
+        const content = typeof item.content === 'string' ? item.content.trim().slice(0, 2000) : '';
+        if (role && content) history.push({ role, content });
+      }
+    }
+  }
+
   errors.throwIfAny('Assistant request failed validation.');
-  return { message, includeHealthContext };
+  return { message, includeHealthContext, history };
 }
 
 module.exports = {
@@ -233,6 +233,5 @@ module.exports = {
   validateReminderUpdate,
   validateReminderListQuery,
   validateDoseMark,
-  validateReportListQuery,
   validateAssistantChat,
 };

@@ -8,9 +8,8 @@
  * worsening data set:
  *   - 14 days of vitals readings
  *   - up to 2 real-model prediction batches (omitted when the ML service is unavailable)
- *   - 1 synthetic demonstration report with explicitly identified sample values
  *   - 2 medicine reminders with dose history
- *   - alerts calculated from stored vitals, report findings and reminder events
+ *   - alerts calculated from stored vitals and reminder events
  *
  * Every record is a real MongoDB document owned by the demo patient. The
  * account is flagged `isDemo: true` so the UI can label the data as a demo.
@@ -27,16 +26,15 @@ const { connectDatabase, disconnectDatabase } = require('./config/db');
 const User = require('./models/User');
 const Vitals = require('./models/Vitals');
 const Prediction = require('./models/Prediction');
-const Report = require('./models/Report');
 const Reminder = require('./models/Reminder');
 const Alert = require('./models/Alert');
 const mlService = require('./services/mlService');
 const { calculateHealthRiskScore } = require('./services/riskScoring');
-const { processVitalsReading, processHighRiskPrediction, processAbnormalReport } = require('./services/alertEngine');
+const { processVitalsReading, processHighRiskPrediction } = require('./services/alertEngine');
 const { processReminderTick } = require('./services/reminderScheduler');
 const { buildPredictionPayload, describeInputSource } = require('./utils/mlFeatures');
 const { safeEndpointLabel } = require('./utils/safeEndpointLabel');
-const { DEMO_USER, buildDemoVitalsSeries, buildDemoReport, buildDemoReminders } = require('./utils/seedData');
+const { DEMO_USER, buildDemoVitalsSeries, buildDemoReminders } = require('./utils/seedData');
 
 const BANNER = `
 ==============================================================================
@@ -58,7 +56,6 @@ async function clearDemoData(userId) {
   const results = await Promise.all([
     Vitals.deleteMany({ user: userId }),
     Prediction.deleteMany({ user: userId }),
-    Report.deleteMany({ user: userId }),
     Reminder.deleteMany({ user: userId }),
     Alert.deleteMany({ user: userId }),
   ]);
@@ -192,11 +189,6 @@ async function main() {
   } else {
     console.log('[seed] No overall risk score was written because no model batch was available.');
   }
-
-  const report = await Report.create({ ...buildDemoReport(), user: user._id });
-  const abnormalCount = report.extractedParameters.filter((parameter) => parameter.status === 'high' || parameter.status === 'low').length;
-  const reportAlerts = await processAbnormalReport({ userId: user._id, report });
-  console.log(`[seed] Created 1 demo report (${report.fileName}) with ${abnormalCount} flagged sample value(s); persisted ${reportAlerts.length} report alert(s).`);
 
   const reminders = await Reminder.create(
     buildDemoReminders(new Date()).map((reminder) => ({ ...reminder, user: user._id }))

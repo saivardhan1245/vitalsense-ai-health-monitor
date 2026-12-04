@@ -13,7 +13,6 @@ import PredictPage from './pages/PredictPage';
 import ProfilePage from './pages/ProfilePage';
 import RegisterPage from './pages/RegisterPage';
 import RemindersPage from './pages/RemindersPage';
-import ReportsPage from './pages/ReportsPage';
 import VitalsPage from './pages/VitalsPage';
 import { RealtimeProvider } from './realtime/RealtimeContext';
 import { ThemeProvider } from './theme/ThemeContext';
@@ -55,7 +54,6 @@ function ApplicationRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/vitals" element={<VitalsPage />} />
           <Route path="/predict" element={<PredictPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
           <Route path="/reminders" element={<RemindersPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/emergency" element={<EmergencyQRPage />} />

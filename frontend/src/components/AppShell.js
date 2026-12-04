@@ -5,7 +5,6 @@ import {
   Bell,
   BrainCircuit,
   ChevronRight,
-  FileText,
   HeartPulse,
   LayoutDashboard,
   LogOut,
@@ -27,7 +26,6 @@ const NAV_ITEMS = [
   { label: 'Overview', to: '/dashboard', icon: LayoutDashboard },
   { label: 'Vitals', to: '/vitals', icon: Activity },
   { label: 'Predictions', to: '/predict', icon: BrainCircuit },
-  { label: 'Reports', to: '/reports', icon: FileText },
   { label: 'Reminders', to: '/reminders', icon: Pill },
   { label: 'Alerts', to: '/alerts', icon: Bell },
   { label: 'Emergency QR', to: '/emergency', icon: QrCode },
@@ -38,7 +36,6 @@ const ROUTE_TITLES = {
   '/dashboard': 'Your health overview',
   '/vitals': 'Vitals',
   '/predict': 'Risk insights',
-  '/reports': 'Health reports',
   '/reminders': 'Medication reminders',
   '/alerts': 'Your alerts',
   '/emergency': 'Emergency profile',
@@ -52,8 +49,14 @@ function initials(name, email) {
   return value.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 }
 
-function ThemeButton() {
-  return null;
+function ThemeButton({ compact = false }) {
+  const { theme, toggleTheme } = useTheme();
+  const Icon = theme === 'dark' ? Sun : Moon;
+  return (
+    <button type="button" className={`icon-button theme-toggle ${compact ? 'theme-toggle-compact' : ''}`} onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+      <Icon size={18} />
+    </button>
+  );
 }
 
 function Sidebar({ open, onNavigate }) {
@@ -112,7 +115,7 @@ export default function AppShell() {
       <div className="main-column">
         <header className="topbar">
           <div className="topbar-leading">
-            <button type="button" className="icon-button mobile-menu-button" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
+            <button type="button" className="icon-button mobile-menu-button" onClick={() => setMenuOpen((v) => !v)} aria-label="Toggle navigation" aria-expanded={menuOpen}><Menu size={20} /></button>
             <div>
               <div className="topbar-kicker">PATIENT PORTAL</div>
               <div className="topbar-title">{pageTitle}</div>

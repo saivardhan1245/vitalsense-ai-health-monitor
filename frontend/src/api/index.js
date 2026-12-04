@@ -16,6 +16,7 @@ export const api = {
     list: (params = {}) => data(http.get('/vitals', { params })),
     latest: () => data(http.get('/vitals/latest')),
     trends: (params = {}) => data(http.get('/vitals/trends', { params })),
+    baseline: (params = {}) => data(http.get('/vitals/baseline', { params })),
     create: (reading) => data(http.post('/vitals', reading)),
     exportCsv: () => http.get('/vitals/export/csv', { responseType: 'blob' }),
   },
@@ -24,17 +25,6 @@ export const api = {
     latest: () => data(http.get('/predictions/latest')),
     run: (payload = {}) => data(http.post('/predictions/run', payload)),
     batch: (batchId) => data(http.get(`/predictions/${encodeURIComponent(batchId)}`)),
-  },
-  reports: {
-    list: (params = {}) => data(http.get('/reports', { params })),
-    upload: (file) => {
-      const form = new FormData();
-      form.append('file', file);
-      return data(http.post('/reports', form));
-    },
-    get: (id) => data(http.get(`/reports/${encodeURIComponent(id)}`)),
-    download: (id) => http.get(`/reports/${encodeURIComponent(id)}/download`, { responseType: 'blob' }),
-    remove: (id) => data(http.delete(`/reports/${encodeURIComponent(id)}`)),
   },
   reminders: {
     list: (params = {}) => data(http.get('/reminders', { params })),
@@ -52,6 +42,10 @@ export const api = {
   assistant: {
     status: () => data(http.get('/assistant/status')),
     chat: (payload) => data(http.post('/assistant/chat', payload)),
+  },
+  summary: {
+    visit: (params = {}) => data(http.get('/summary/visit', { params })),
+    visitPdf: (params = {}) => http.get('/summary/visit.pdf', { params, responseType: 'blob' }),
   },
   health: {
     get: () => data(http.get('/health')),

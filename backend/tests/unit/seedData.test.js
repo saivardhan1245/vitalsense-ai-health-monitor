@@ -9,11 +9,9 @@ const {
   DEMO_CREDENTIALS,
   DEMO_USER,
   buildDemoVitalsSeries,
-  buildDemoReport,
   buildDemoReminders,
   buildDemoAlerts,
   createDeterministicRandom,
-  summariseParameters,
 } = require('../../utils/seedData');
 
 test('demo credentials match the specification', () => {
@@ -106,29 +104,6 @@ test('the deterministic PRNG is reproducible and stays in [0,1)', () => {
   }
 });
 
-test('the demo report contains abnormal glucose and cholesterol values', () => {
-  const report = buildDemoReport();
-
-  assert.equal(report.fileType, 'pdf');
-  assert.ok(report.fileName.endsWith('.pdf'));
-  assert.ok(report.rawTextExtract.length > 0);
-
-  const byName = Object.fromEntries(report.extractedParameters.map((parameter) => [parameter.parameter, parameter]));
-  assert.equal(byName['Fasting glucose'].status, 'high');
-  assert.equal(byName['Total cholesterol'].status, 'high');
-  assert.equal(byName['LDL cholesterol'].status, 'high');
-  assert.equal(byName.Hemoglobin.status, 'normal');
-
-  report.extractedParameters.forEach((parameter) => {
-    assert.ok(parameter.parameter && parameter.value, 'every parameter needs a name and value');
-    assert.ok(parameter.referenceRange, 'reference ranges must be present, never invented as missing');
-    assert.ok(['normal', 'high', 'low', 'unknown'].includes(parameter.status));
-  });
-
-  assert.match(report.aiSummary, /outside the reference range/);
-  assert.match(report.aiSummary, /Reference ranges vary between laboratories/);
-});
-
 test('the demo reminders use 08:00, 09:00 and 20:00 with history', () => {
   const reminders = buildDemoReminders(new Date('2026-12-01T10:00:00.000Z'));
 
@@ -164,9 +139,4 @@ test('demo alert payloads are derived from observed abnormalities and dated tren
     assert.equal(alert.read, false);
   });
   assert.deepEqual(buildDemoAlerts([]), []);
-});
-
-test('summariseParameters never invents values for an empty report', () => {
-  const summary = summariseParameters([]);
-  assert.match(summary, /No laboratory values were extracted/);
 });

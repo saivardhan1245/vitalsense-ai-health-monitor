@@ -67,8 +67,8 @@ test('loads a valid configuration', () => {
   assert.equal(config.mlServiceUrl, 'http://127.0.0.1:9100');
   assert.deepEqual(config.clientOrigins, ['http://localhost:4321']);
   assert.equal(config.bcryptRounds, 12);
-  assert.equal(config.geminiApiKey, '');
-  assert.equal(config.aiAssistantModel, 'gemini-2.0-flash');
+  assert.equal(config.groqApiKey, '');
+  assert.equal(config.groqModel, 'openai/gpt-oss-20b');
   assert.equal(config.trustProxy, 0);
   assert.ok(Object.isFrozen(config), 'configuration should be frozen');
 });
@@ -121,11 +121,6 @@ test('rejects a malformed ML_SERVICE_URL and invalid origins', () => {
 
   setEnv({ CLIENT_URL: 'localhost:4321' });
   assert.throws(() => loadConfig({ force: true }), /CLIENT_URL contains invalid origins/);
-});
-
-test('rejects an invalid assistant model identifier', () => {
-  setEnv({ AI_ASSISTANT_MODEL: 'invalid model/name' });
-  assert.throws(() => loadConfig({ force: true }), /AI_ASSISTANT_MODEL/);
 });
 
 test('rejects an out-of-range bcrypt cost factor and malformed host', () => {

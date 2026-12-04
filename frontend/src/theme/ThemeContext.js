@@ -6,22 +6,22 @@ const THEME_KEY = 'vitalsense.theme';
 function initialTheme() {
   try {
     const saved = window.localStorage.getItem(THEME_KEY);
-    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+    return saved === 'light' || saved === 'dark' ? saved : 'light';
   } catch (_error) {
-    return 'dark';
+    return 'light';
   }
 }
 
 export function ThemeProvider({ children }) {
-  const [theme] = useState('light');
+  const [theme, setTheme] = useState(initialTheme);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = 'light';
-    document.documentElement.style.colorScheme = 'light';
-    try { window.localStorage.setItem(THEME_KEY, 'light'); } catch (_error) { /* optional persistence */ }
-  }, []);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    try { window.localStorage.setItem(THEME_KEY, theme); } catch (_error) { /* optional persistence */ }
+  }, [theme]);
 
-  const toggleTheme = useCallback(() => {}, []);
+  const toggleTheme = useCallback(() => setTheme((current) => current === 'dark' ? 'light' : 'dark'), []);
   const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

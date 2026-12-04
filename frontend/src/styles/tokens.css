@@ -155,3 +155,21 @@
   --auth-aside-card: rgba(30, 41, 59, 0.72);
   --auth-aside-card-border: rgba(148, 163, 184, 0.22);
 }
+
+:root {
+  --gradient-accent: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  --gradient-bg: none;
+}
+
+:root[data-theme='dark'] {
+  --gradient-accent: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  --gradient-bg: none;
+}
+
+:root {
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.06);
+}

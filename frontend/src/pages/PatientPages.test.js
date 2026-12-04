@@ -2,12 +2,12 @@ jest.mock('../api', () => ({
   api: {
     auth: { login: jest.fn(), register: jest.fn(), me: jest.fn() },
     profile: { get: jest.fn(), update: jest.fn() },
-    vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
+    vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), baseline: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
     predictions: { list: jest.fn(), latest: jest.fn(), run: jest.fn(), batch: jest.fn() },
-    reports: { list: jest.fn(), upload: jest.fn(), get: jest.fn(), download: jest.fn(), remove: jest.fn() },
     reminders: { list: jest.fn(), create: jest.fn(), get: jest.fn(), update: jest.fn(), deactivate: jest.fn(), markDose: jest.fn() },
     alerts: { list: jest.fn(), markRead: jest.fn(), markAllRead: jest.fn() },
     assistant: { status: jest.fn(), chat: jest.fn() },
+    summary: { visit: jest.fn(), visitPdf: jest.fn() },
     health: { get: jest.fn() },
   },
   getApiError: (error, fallback = 'Something went wrong.') => error?.response?.data?.message || error?.message || fallback,
@@ -30,7 +30,6 @@ import RegisterPage from './RegisterPage';
 import DashboardPage from './DashboardPage';
 import VitalsPage from './VitalsPage';
 import PredictPage from './PredictPage';
-import ReportsPage from './ReportsPage';
 import RemindersPage from './RemindersPage';
 import AlertsPage from './AlertsPage';
 import EmergencyQRPage from './EmergencyQRPage';
@@ -61,6 +60,24 @@ const trendResponse = {
   statistics: { systolic: { latest: 118, average: 119, dataPoints: 2, change: -2 } },
   trendSignals: [],
   trendMethod: 'dated readings',
+};
+
+const baselineResponse = {
+  metrics: [
+    {
+      metric: 'heartRate', label: 'Heart rate', unit: 'bpm', status: 'within_baseline',
+      dataPoints: 6, requiredDataPoints: 5,
+      baseline: { median: 71.5, usualLow: 68.5, usualHigh: 74.5, sampleCount: 6, spanDays: 5 },
+      latest: { value: 71, recordedAt: '2026-12-01T08:00:00.000Z' },
+      recentTrend: { direction: 'stable' },
+      applicationReferenceRange: '60-100 bpm',
+      message: 'Your heart rate is close to your personal baseline.',
+    },
+  ],
+  summary: { totalMetrics: 1, establishedBaselines: 1, unusualMetrics: [], hasUnusualDeviation: false },
+  minimumReadings: 5,
+  method: 'Personal baseline = median of your own readings.',
+  disclaimer: 'Not a disease diagnosis.',
 };
 
 function renderPage(Page, initialEntry = '/page') {
@@ -132,12 +149,102 @@ test('vitals loads a dated trend and submits only measurements entered by the pa
 
   expect(await screen.findByText('Personal trend')).toBeInTheDocument();
   expect(await screen.findByText('Trend chart')).toBeInTheDocument();
+  await waitFor(() => expect(api.vitals.baseline).toHaveBeenCalledWith({ days: 365 }));
   fireEvent.change(screen.getByLabelText(/Systolic pressure/), { target: { value: '121' } });
   fireEvent.change(screen.getByLabelText(/Diastolic pressure/), { target: { value: '79' } });
   fireEvent.click(screen.getByRole('button', { name: /save reading/i }));
 
   await waitFor(() => expect(api.vitals.create).toHaveBeenCalledWith({ systolic: 121, diastolic: 79 }));
   expect(await screen.findByText('Reading saved.')).toBeInTheDocument();
+});
+
+test('vitals renders the personal baseline returned by the API', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [reading] });
+  api.vitals.trends.mockResolvedValue(trendResponse);
+  api.vitals.baseline.mockResolvedValue(baselineResponse);
+
+  renderPage(VitalsPage, '/vitals');
+
+  expect(await screen.findByText('Personal baseline')).toBeInTheDocument();
+  expect(await screen.findByText('Within your range')).toBeInTheDocument();
+  expect(await screen.findByText('71.5 bpm')).toBeInTheDocument();
+});
+
+test('vitals states how many readings differ from the personal baseline after saving', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [reading] });
+  api.vitals.trends.mockResolvedValue(trendResponse);
+  api.vitals.baseline.mockResolvedValue(baselineResponse);
+  api.vitals.create.mockResolvedValue({
+    reading,
+    abnormalities: [],
+    baselineProcessing: { status: 'complete', created: 1, unusualMetrics: ['spo2'] },
+  });
+
+  renderPage(VitalsPage, '/vitals');
+  fireEvent.change(screen.getByLabelText(/Systolic pressure/), { target: { value: '121' } });
+  fireEvent.click(screen.getByRole('button', { name: /save reading/i }));
+
+  expect(await screen.findByText(/1 difference from your personal baseline/i)).toBeInTheDocument();
+});
+
+test('a baseline failure does not break the rest of the vitals page', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [reading] });
+  api.vitals.trends.mockResolvedValue(trendResponse);
+  api.vitals.baseline.mockRejectedValue(new Error('Baseline service unavailable.'));
+
+  renderPage(VitalsPage, '/vitals');
+
+  // The trend still renders and the baseline panel reports its own error.
+  expect(await screen.findByText('Personal trend')).toBeInTheDocument();
+  expect(await screen.findByText('Baseline service unavailable.')).toBeInTheDocument();
+});
+
+test('vitals downloads the doctor visit summary as a PDF', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [reading] });
+  api.vitals.trends.mockResolvedValue(trendResponse);
+  api.vitals.baseline.mockResolvedValue(baselineResponse);
+  api.summary.visitPdf.mockResolvedValue({ data: new Blob(['%PDF-1.3'], { type: 'application/pdf' }) });
+
+  const createObjectURL = jest.fn().mockReturnValue('blob:summary');
+  const revokeObjectURL = jest.fn();
+  global.URL.createObjectURL = createObjectURL;
+  global.URL.revokeObjectURL = revokeObjectURL;
+
+  renderPage(VitalsPage, '/vitals');
+  const summaryButton = await screen.findByRole('button', { name: /visit summary pdf/i });
+  // The action unlocks once readings have loaded.
+  await waitFor(() => expect(summaryButton).toBeEnabled());
+  fireEvent.click(summaryButton);
+
+  await waitFor(() => expect(api.summary.visitPdf).toHaveBeenCalledWith({ days: 30 }));
+  expect(createObjectURL).toHaveBeenCalled();
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:summary');
+});
+
+test('vitals reports a visit summary failure without breaking the page', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [reading] });
+  api.vitals.trends.mockResolvedValue(trendResponse);
+  api.vitals.baseline.mockResolvedValue(baselineResponse);
+  api.summary.visitPdf.mockRejectedValue({ response: { data: { message: 'Summary generation failed.' } } });
+
+  renderPage(VitalsPage, '/vitals');
+  const summaryButton = await screen.findByRole('button', { name: /visit summary pdf/i });
+  await waitFor(() => expect(summaryButton).toBeEnabled());
+  fireEvent.click(summaryButton);
+
+  expect(await screen.findByText('Summary generation failed.')).toBeInTheDocument();
+  // The rest of the page still works.
+  expect(screen.getByText('Personal trend')).toBeInTheDocument();
+});
+
+test('the visit summary action is disabled until a reading exists', async () => {
+  api.vitals.list.mockResolvedValue({ readings: [] });
+  api.vitals.trends.mockResolvedValue({ points: [], statistics: { systolic: null }, trendSignals: [] });
+  api.vitals.baseline.mockResolvedValue({ metrics: [], summary: { unusualMetrics: [] }, minimumReadings: 5 });
+
+  renderPage(VitalsPage, '/vitals');
+  const button = await screen.findByRole('button', { name: /visit summary pdf/i });
+  await waitFor(() => expect(button).toBeDisabled());
 });
 
 test('vitals presents an API error and retry affordance rather than fabricating readings', async () => {
@@ -173,23 +280,6 @@ test('prediction page shows saved model output and runs with a selected patient-
   fireEvent.click(screen.getByRole('button', { name: /run prediction/i }));
   await waitFor(() => expect(api.predictions.run).toHaveBeenCalledWith({ vitalsId: 'reading-1' }));
   expect(await screen.findByText('A new model result batch was saved to your account.')).toBeInTheDocument();
-});
-
-test('reports page uploads a selected supported document and renders its server status', async () => {
-  api.reports.list.mockResolvedValue({ reports: [] });
-  api.reports.upload.mockResolvedValue({ report: {
-    _id: 'report-1', fileName: 'lab report.pdf', fileType: 'pdf', fileSize: 2048,
-    processingStatus: 'no_text', createdAt: '2026-12-01T08:00:00.000Z', summary: 'No readable text was extracted.', extractedParameters: [],
-  } });
-  renderPage(ReportsPage, '/reports');
-
-  expect(await screen.findByText('No reports uploaded yet')).toBeInTheDocument();
-  const file = new File(['%PDF-1.4 example'], 'lab report.pdf', { type: 'application/pdf' });
-  fireEvent.change(screen.getByLabelText('Choose report file'), { target: { files: [file] } });
-
-  expect(await screen.findByText('lab report.pdf')).toBeInTheDocument();
-  expect(api.reports.upload).toHaveBeenCalledWith(file);
-  expect(screen.getByText('No readable text')).toBeInTheDocument();
 });
 
 test('reminders page loads dose history and sends a taken status to the reminder API', async () => {
@@ -237,18 +327,40 @@ test('emergency QR encodes only the selected populated profile fields locally', 
   expect(screen.getByText(/Emergency contact: Kiran Rao/)).toBeInTheDocument();
 });
 
-test('assistant sends the explicit health-context consent choice and displays its response', async () => {
-  api.assistant.status.mockResolvedValue({ available: true, assistantName: 'AI Assistant' });
-  api.assistant.chat.mockResolvedValue({ reply: 'Ask your clinician about the reading.', available: true, healthContextIncluded: true, disclaimer: 'Educational only.' });
+test('assistant supports new chat without empty entries, attach health context, dataUsed, and retry', async () => {
+  localStorage.clear();
+  api.assistant.status.mockResolvedValue({ available: true });
+  api.assistant.chat
+    .mockRejectedValueOnce(new Error('Temporary error'))
+    .mockResolvedValueOnce({
+      available: true,
+      reply: 'Normal resting blood pressure is around **120/80 mmHg**.',
+      disclaimer: 'Educational only.',
+      healthContextIncluded: true,
+      dataUsed: ['Latest vital signs record'],
+    });
 
   renderPage(AssistantPage, '/assistant');
-  await screen.findByText('Configured');
-  fireEvent.click(screen.getByLabelText('Include my recent health context with this question'));
-  fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'How should I understand this term?' } });
-  fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+  expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
 
-  await waitFor(() => expect(api.assistant.chat).toHaveBeenCalledWith({ message: 'How should I understand this term?', includeHealthContext: true }));
-  expect(await screen.findByText('Ask your clinician about the reading.')).toBeInTheDocument();
+  const toggle = screen.getByRole('switch', { name: /Attach Health Context/i });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+  const input = screen.getByLabelText('Message input');
+  fireEvent.change(input, { target: { value: 'What is normal BP?' } });
+  fireEvent.click(screen.getByLabelText('Send message'));
+
+  expect(await screen.findByRole('button', { name: /Retry/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+  expect(await screen.findByText(/120\/80 mmHg/i)).toBeInTheDocument();
+  expect(screen.getByText('Health context used')).toBeInTheDocument();
+  expect(screen.getByText('Latest vital signs record')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /New chat/i }));
+  expect(await screen.findByText('How can I help you today?')).toBeInTheDocument();
 });
 
 test('profile loads account fields and saves only values supported by the profile API', async () => {
