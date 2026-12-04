@@ -29,12 +29,15 @@ const RISK_THRESHOLDS = Object.freeze({ high: 70, moderate: 35 });
 // 'abnormal_report' is a legacy compatibility value: report alerts are no longer
 // generated (Reports/OCR was removed), but existing stored alerts still validate
 // against this enum and the UI renders them through its fallback label.
+// 'personal_baseline_deviation' is raised by the personal baseline engine when a
+// reading departs from the patient's own historical pattern (Phase 2).
 const ALERT_TYPES = [
   'abnormal_vital',
   'worsening_trend',
   'high_ml_risk',
   'abnormal_report',
   'medicine_reminder',
+  'personal_baseline_deviation',
 ];
 
 const ALERT_SEVERITIES = ['info', 'warning', 'critical'];

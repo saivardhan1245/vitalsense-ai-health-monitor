@@ -322,6 +322,29 @@ async function main() {
     check(/attachment/.test(csv.headers.get('content-disposition') || ''), 'CSV export sets Content-Disposition');
     check(typeof csv.text === 'string' && csv.text.split('\n').length >= 4, 'CSV contains a header plus 3 rows');
 
+    // --- personal baseline (Phase 2) ---------------------------------------
+    const baselineA = await api('GET', '/api/vitals/baseline', { token: tokenA });
+    check(baselineA.status === 200, 'GET /api/vitals/baseline -> 200', String(baselineA.status));
+    check(Array.isArray(baselineA.body.metrics) && baselineA.body.metrics.length === 5, 'baseline covers the 5 supported metrics');
+    check(baselineA.body.minimumReadings === 5, 'baseline reports its minimum reading requirement');
+    check(
+      baselineA.body.metrics.every((metric) => metric.dataPoints === 3 && metric.status === 'insufficient_data'),
+      'three readings yield insufficient_data, not an invented baseline'
+    );
+    check(typeof baselineA.body.disclaimer === 'string' && /not a disease diagnosis/i.test(baselineA.body.disclaimer), 'baseline response carries the non-diagnostic disclaimer');
+
+    const baselineForB = await api('GET', '/api/vitals/baseline', { token: tokenB });
+    check(baselineForB.status === 200 && baselineForB.body.readingCount === 1, 'baseline is scoped to the requesting patient only', String(baselineForB.body.readingCount));
+    check(
+      baselineForB.body.metrics.every((metric) => metric.status !== 'unusual'),
+      'a single reading cannot produce a baseline deviation'
+    );
+
+    const tooManyBaselineDays = await api('GET', '/api/vitals/baseline?days=99999', { token: tokenA });
+    check(tooManyBaselineDays.status === 400, 'invalid baseline query -> 400', String(tooManyBaselineDays.status));
+    const baselineUnauthenticated = await api('GET', '/api/vitals/baseline');
+    check(baselineUnauthenticated.status === 401, 'baseline without a token -> 401', String(baselineUnauthenticated.status));
+
     // --- model-backed predictions ------------------------------------------
     section('[4] Predictions');
     const predictionRun = await api('POST', '/api/predictions/run', { token: tokenA, body: {} });

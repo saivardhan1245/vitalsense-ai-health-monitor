@@ -31,6 +31,13 @@ function summarizeDataUsed(healthContext) {
   const used = [];
   if (healthContext.latestVital) used.push('Latest vital signs record');
   if (healthContext.latestExperimentalPrediction) used.push('Latest experimental ML risk summary');
+  // Only claim the baseline when it actually reached the prompt: a summary with
+  // no established metric was deliberately omitted as insufficient data.
+  const baseline = healthContext.personalBaseline;
+  if (baseline && ((Array.isArray(baseline.metrics) && baseline.metrics.length)
+    || (Array.isArray(baseline.insufficientData) && baseline.insufficientData.length))) {
+    used.push('Application-tuned personal baseline (not clinically validated)');
+  }
   return used;
 }
 
@@ -178,5 +185,6 @@ module.exports = {
   SYSTEM_INSTRUCTION,
   buildMessages,
   extractVisibleContent,
+  summarizeDataUsed,
   askAssistant,
 };

@@ -318,6 +318,17 @@ function validateAlertsQuery(query = {}) {
   return { limit, severity, unread };
 }
 
+/**
+ * Visit summary query. `days` bounds the reporting window so a PDF cannot be
+ * asked to assemble an unbounded amount of history.
+ */
+function validateVisitSummaryQuery(query = {}) {
+  const errors = new FieldErrors();
+  const days = readQueryInt(query.days, { field: 'days', fallback: 30, min: 1, max: 365 });
+  errors.throwIfAny('Invalid query parameters.');
+  return { days };
+}
+
 module.exports = {
   VITAL_RANGES,
   validateRegister,
@@ -328,4 +339,5 @@ module.exports = {
   validateVitalsListQuery,
   validateTrendsQuery,
   validateAlertsQuery,
+  validateVisitSummaryQuery,
 };

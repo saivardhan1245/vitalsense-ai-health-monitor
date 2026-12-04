@@ -10,7 +10,8 @@ const Vitals = require('../models/Vitals');
 const { LIMITS, SYMPTOM_KEYS } = require('../config/constants');
 const { evaluateVitals } = require('../utils/vitalRanges');
 const { analyzeTrends } = require('../utils/trendAnalysis');
-const { processVitalsReading } = require('../services/alertEngine');
+const { processVitalsReading, processPersonalBaselineDeviations } = require('../services/alertEngine');
+const { analyzePersonalBaselines, BASELINE_METRICS, MIN_BASELINE_READINGS } = require('../utils/personalBaseline');
 const { categorizeBmi } = require('../utils/bmi');
 const { toCsv, attachmentHeader } = require('../utils/csv');
 const ApiError = require('../utils/ApiError');
@@ -49,7 +50,7 @@ const createReading = asyncHandler(async function createReading(req, res) {
 
   const reading = await Vitals.create({ ...input, user: req.user.id });
   const evaluation = evaluateVitals(reading);
-  let alertProcessing = { status: 'complete', created: 0, trendSignals: [] };
+  let alertProcessing = { status: 'complete', created: 0, trendSignals: [], baselineAlerts: 0 };
   try {
     const result = await processVitalsReading({
       userId: req.user.id,
@@ -61,9 +62,27 @@ const createReading = asyncHandler(async function createReading(req, res) {
   } catch (error) {
     // Keep the successfully stored reading and report alert-engine status
     // honestly; a failed notification write must not make the client retry it.
-    alertProcessing = { status: 'failed', created: 0, trendSignals: [] };
+    alertProcessing = { status: 'failed', created: 0, trendSignals: [], baselineAlerts: 0 };
     console.error(`[vitals] Alert processing failed for reading ${String(reading._id)}: ${error.message}`);
   }
+
+  // Personal baseline deviations are evaluated separately so a failure in one
+  // alert path cannot suppress the other, and so the client is told which
+  // pathway raised what.
+  let baselineProcessing = { status: 'complete', created: 0, unusualMetrics: [] };
+  try {
+    const baselineResult = await processPersonalBaselineDeviations({
+      userId: req.user.id,
+      reading,
+      emitHealthAlert: req.app.locals.emitHealthAlert,
+    });
+    baselineProcessing.created = baselineResult.alerts.length;
+    baselineProcessing.unusualMetrics = baselineResult.analysis.summary.unusualMetrics;
+  } catch (error) {
+    baselineProcessing = { status: 'failed', created: 0, unusualMetrics: [] };
+    console.error(`[vitals] Personal baseline analysis failed for reading ${String(reading._id)}: ${error.message}`);
+  }
+  alertProcessing.baselineAlerts = baselineProcessing.created;
 
   res.status(201).json({
     reading: decorateReading(reading),
@@ -71,7 +90,9 @@ const createReading = asyncHandler(async function createReading(req, res) {
     hasAbnormalValues: evaluation.hasAbnormal,
     worstSeverity: evaluation.worstSeverity,
     alertProcessing,
-    note: 'Thresholds and trend signals are application-defined decision-support references, not diagnostic criteria.',
+    baselineProcessing,
+    note: 'Thresholds and trend signals are application-defined decision-support references, not diagnostic criteria. ' +
+      'Personal baseline deviations describe what is usual for you and are not a diagnosis.',
   });
 });
 
@@ -167,6 +188,30 @@ const getTrends = asyncHandler(async function getTrends(req, res) {
   });
 });
 
+const getPersonalBaseline = asyncHandler(async function getPersonalBaseline(req, res) {
+  const { days } = req.validatedQuery || {};
+  const filter = { user: req.user.id };
+  if (days) {
+    filter.recordedAt = { $gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000) };
+  }
+
+  const readings = await Vitals.find(filter)
+    .sort({ recordedAt: -1, _id: -1 })
+    .limit(LIMITS.vitalsMax)
+    .lean();
+  readings.reverse();
+
+  const analysis = analyzePersonalBaselines(readings);
+
+  res.json({
+    ...analysis,
+    range: days ? { days, from: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() } : null,
+    supportedMetrics: BASELINE_METRICS,
+    minimumReadings: MIN_BASELINE_READINGS,
+    readingCount: readings.length,
+  });
+});
+
 const exportCsv = asyncHandler(async function exportCsv(req, res) {
   const readings = await Vitals.find({ user: req.user.id })
     .sort({ recordedAt: 1, _id: 1 })
@@ -194,6 +239,7 @@ module.exports = {
   listReadings,
   getLatestReading,
   getTrends,
+  getPersonalBaseline,
   exportCsv,
   decorateReading,
   TREND_METRICS,
