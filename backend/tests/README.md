@@ -23,7 +23,9 @@ Covers everything that does not touch MongoDB:
 | `tests/unit/mlFeatures.test.js`, `tests/unit/mlService.test.js` | the exact feature payload sent to the ML service; experimental, synthetic-data and non-clinical prediction disclaimer |
 | `tests/unit/auth.test.js` | the `protect` middleware (missing/invalid/expired/foreign tokens) |
 | `tests/unit/socket.test.js` | real Socket.IO server: JWT handshake, room assignment, cross-patient isolation |
+| `tests/unit/personalBaseline.test.js` | median/MAD baseline, insufficient history, missing and invalid values, normal vs unusual readings, episode anchoring for alert deduplication |
 | `tests/unit/riskScoring.test.js`, `trendAnalysis.test.js` | model-derived score boundaries and dated reference-range trend signals |
+| `tests/unit/visitSummary.test.js` | visit-summary assembly, adherence maths, missing-data labelling, PDF structure and disclaimers, absence of any laboratory section |
 | `tests/unit/reminders.test.js` | schedule validation, end-date inclusion, cron slots, missed doses and scheduler lifecycle |
 | `tests/unit/phase3Validators.test.js`, `assistant.test.js` | Phase 3 request whitelists and opt-in health-context behavior |
 | `tests/http/bootstrap.test.js` | a **real spawned server** with MongoDB unreachable: security headers, CORS allow/deny, 404/400/401/413 shapes, rate limiting (429), degraded health report, and the live ML-service probe |
@@ -48,6 +50,8 @@ developer data is never touched), creates two throwaway patients and verifies:
 * alerts list/filters/mark-read/mark-all-read with unread counts and the database idempotency index
 * trend calculation and persisted alert idempotency for repeated processing of the same reading
 * prediction API: real model probabilities are persisted and scored when both models are ready; when unavailable, the API must fail without writing fabricated predictions
+* personal baseline: insufficient-data handling, owner scoping, and no fabricated deviations from sparse history
+* doctor visit summary: owner-scoped PDF download, content-type and disposition headers
 * reminder CRUD, cron dose insertion, taken/missed history transitions and cross-patient isolation
 * assistant availability and explicit opt-in for owner-scoped health context (no external call required when unconfigured)
 * **Socket.IO delivery** — the owner's socket receives `health_alert`, the other patient's socket receives nothing, invalid tokens are rejected

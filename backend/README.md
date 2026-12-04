@@ -77,6 +77,7 @@ All responses are JSON. Errors share one shape:
 | GET | `/api/vitals?limit=&days=` | Bearer | readings, chronological |
 | GET | `/api/vitals/latest` | Bearer | most recent reading + abnormality findings |
 | GET | `/api/vitals/trends?days=&metric=` | Bearer | chart series + per-metric statistics |
+| GET | `/api/vitals/baseline?days=` | Bearer | personal baseline and deviation status |
 | GET | `/api/vitals/export/csv` | Bearer | CSV download (`Content-Disposition: attachment`) |
 | GET | `/api/alerts?limit=&severity=&unread=` | Bearer | persisted alert history + unread counts |
 | PUT | `/api/alerts/:id/read` | Bearer | mark one alert read (404 for other patients' alerts) |
@@ -88,6 +89,8 @@ All responses are JSON. Errors share one shape:
 | GET/POST | `/api/reminders` | Bearer | list/create medication schedules |
 | GET/PUT/DELETE | `/api/reminders/:id` | Bearer | read/update/deactivate an owner schedule |
 | POST | `/api/reminders/:id/doses` | Bearer | mark one scheduled dose taken or missed |
+| GET | `/api/summary/visit?days=` | Bearer | doctor visit summary data (owner only) |
+| GET | `/api/summary/visit.pdf?days=` | Bearer | doctor visit summary PDF (owner only) |
 | GET | `/api/assistant/status` | Bearer | report whether the optional assistant is configured |
 | POST | `/api/assistant/chat` | Bearer | request educational information; health context is opt-in |
 
@@ -110,6 +113,15 @@ Authentication uses `Authorization: Bearer <jwt>`; tokens expire after
   change above the metric noise floor. Alerts are stored before being pushed to
   the owner's Socket.IO room. A partial unique index on owner plus deduplication
   key prevents duplicate alert writes across retries and concurrent workers.
+* **Personal baseline**: each patient's own values for systolic, diastolic,
+  glucose, heart rate and SpO2 are summarised with the median and the median
+  absolute deviation (MAD). A reading is flagged only when its robust z-score
+  reaches the metric threshold **and** the absolute change exceeds a per-metric
+  floor, so small wobble in a very stable series does not alert. At least 5 valid
+  readings per metric are required before a baseline exists. Alerts are
+  deduplicated on the first reading of a deviation episode, giving one alert per
+  episode rather than one per reading. This is descriptive monitoring of the
+  patient's own pattern and is not a diagnosis.
 * **Reminders**: frequencies are `once_daily`, `twice_daily`, `three_times_daily`
   or `as_needed`; fixed schedules require the matching number of unique `HH:MM`
   times. The cron worker runs each minute using the server's local timezone,
@@ -117,6 +129,13 @@ Authentication uses `Authorization: Bearer <jwt>`; tokens expire after
   unanswered doses missed after two hours. End dates are inclusive. A dose status
   can be finalized once as `taken` or `missed`; reminder deletion is a soft
   deactivation that preserves dose history.
+* **Visit summary**: `services/visitSummary.js` assembles the patient's own
+  records (readings, trends, personal baseline, medicines, adherence, symptoms,
+  latest model estimates) and renders them with `pdfkit` into an A4 PDF. Every
+  query is scoped to `req.user.id`; a user id is never read from the request.
+  Unrecorded measurements print as "Not recorded" rather than being estimated.
+  The document contains no laboratory section and labels model output as
+  experimental and not clinically validated.
 * **Assistant**: the Gemini-backed educational endpoint is optional. Without a
   configured key it reports that no response was generated. Patient context is
   read from owner-scoped records only when `includeHealthContext: true` is sent;
@@ -146,10 +165,10 @@ server.js               bootstrap: env → app → http server → socket.io →
 ├── middleware/         auth (JWT + requireDatabase) · validators · validateRequest
 │                       security (helmet + CORS allow-list) · rateLimiter · errorHandler
 ├── models/             User · Vitals · Prediction · Reminder · Alert
-├── controllers/        auth · profile · vitals · alerts · predictions · reminders · assistant
-├── services/           mlService · riskScoring · alertEngine · reminderScheduler · assistantService
+├── controllers/        auth · profile · vitals · alerts · predictions · reminders · assistant · visitSummary
+├── services/           mlService · riskScoring · alertEngine · reminderScheduler · assistantService · visitSummary
 ├── routes/             one router per resource, mounted in routes/index.js
-└── utils/              ApiError · asyncHandler · jwt · bmi · vitalRanges · trendAnalysis · csv · mlFeatures · seedData
+└── utils/              ApiError · asyncHandler · jwt · bmi · vitalRanges · trendAnalysis · personalBaseline · csv · mlFeatures · seedData
 ```
 
 Request flow: `rate limiter → body parser → validation middleware (sanitized

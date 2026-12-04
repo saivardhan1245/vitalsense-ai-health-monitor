@@ -25,7 +25,7 @@ React 18 / Create React App patient-facing frontend for the existing VitalSense 
 
 Login, registration, dashboard, vitals, model predictions, medication reminders, alerts, Emergency QR, assistant, and profile are routed in `src/App.js`. Protected pages require a token and a successful `/api/auth/me` session check. The stored bearer token is attached to API requests and to the authenticated Socket.IO handshake (`auth.token`).
 
-The Emergency QR is generated in the browser from selected, populated profile fields; the backend does not provide a QR endpoint. The assistant may return its documented fallback when it is not configured. Prediction scores are displayed only when returned by the existing model-backed API.
+The vitals screen shows a personal baseline panel (`components/BaselinePanel.js`) fed by `GET /api/vitals/baseline`: your own usual range, latest value, recent direction and whether a reading departed from your pattern. A “Visit summary PDF” action on the vitals page downloads the doctor visit summary from `GET /api/summary/visit.pdf`. The Emergency QR is generated in the browser from selected, populated profile fields; the backend does not provide a QR endpoint. The assistant may return its documented fallback when it is not configured. Prediction scores are displayed only when returned by the existing model-backed API.
 
 ## Verification notes
 
