@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Download, HeartPulse, Plus, Save, SlidersHorizontal } from 'lucide-react';
+import { Activity, Download, FileText, HeartPulse, Plus, Save, SlidersHorizontal } from 'lucide-react';
 import { api, getApiError, getFieldErrors } from '../api';
 import TrendChart from '../components/TrendChart';
+import BaselinePanel from '../components/BaselinePanel';
 import { Badge, Button, EmptyBlock, ErrorBlock, Field, formatDateTime, formatMetric, LoadingBlock, Notice, PageHeading, Panel, PanelTitle, severityTone } from '../components/ui';
 
 const VITAL_FIELDS = [
@@ -44,6 +45,9 @@ function formatReadingValue(reading, field) {
 export default function VitalsPage() {
   const [readings, setReadings] = useState([]);
   const [trend, setTrend] = useState(null);
+  const [baseline, setBaseline] = useState(null);
+  const [baselineLoading, setBaselineLoading] = useState(true);
+  const [baselineError, setBaselineError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -56,6 +60,7 @@ export default function VitalsPage() {
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [summarising, setSummarising] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +76,19 @@ export default function VitalsPage() {
       setError(getApiError(requestError, 'Vitals could not be loaded.'));
     } finally {
       setLoading(false);
+    }
+
+    // The personal baseline is loaded independently: if it fails, the rest of
+    // the page still works and the panel reports its own error.
+    setBaselineLoading(true);
+    setBaselineError('');
+    try {
+      const baselineResponse = await api.vitals.baseline({ days: 365 });
+      setBaseline(baselineResponse);
+    } catch (requestError) {
+      setBaselineError(getApiError(requestError, 'Your personal baseline could not be loaded.'));
+    } finally {
+      setBaselineLoading(false);
     }
   }, [days, metric]);
 
@@ -105,7 +123,11 @@ export default function VitalsPage() {
     try {
       const response = await api.vitals.create(body);
       const findingCount = response.abnormalities?.length || 0;
-      setSuccess(`Reading saved${findingCount ? ` with ${findingCount} reference-range finding${findingCount === 1 ? '' : 's'} to review` : ''}.`);
+      const baselineDeviations = response.baselineProcessing?.unusualMetrics?.length || 0;
+      const notes = [];
+      if (findingCount) notes.push(`${findingCount} reference-range finding${findingCount === 1 ? '' : 's'}`);
+      if (baselineDeviations) notes.push(`${baselineDeviations} difference${baselineDeviations === 1 ? '' : 's'} from your personal baseline`);
+      setSuccess(`Reading saved${notes.length ? ` with ${notes.join(' and ')}` : ''}.`);
       setForm(EMPTY_FORM);
       setSelectedSymptoms([]);
       setRecordedAt('');
@@ -138,15 +160,49 @@ export default function VitalsPage() {
     }
   }
 
+  async function downloadVisitSummary() {
+    setSummarising(true);
+    setError('');
+    try {
+      const response = await api.summary.visitPdf({ days: 30 });
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `vitalsense-visit-summary-${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setError(getApiError(requestError, 'The visit summary could not be generated.'));
+    } finally {
+      setSummarising(false);
+    }
+  }
+
   const selectedTrend = TREND_METRICS.find((item) => item.key === metric) || TREND_METRICS[0];
   const stats = trend?.statistics?.[metric];
   const signals = (trend?.trendSignals || []).filter((item) => item.field === metric);
 
   return (
     <div className="page-stack">
-      <PageHeading eyebrow="YOUR MEASUREMENTS" title="Vitals" subtitle="Record readings and explore how your measurements change over time." action={<Button variant="secondary" onClick={exportCsv} disabled={exporting || readings.length === 0}><Download size={16} />{exporting ? 'Preparing…' : 'Export CSV'}</Button>} />
+      <PageHeading eyebrow="YOUR MEASUREMENTS" title="Vitals" subtitle="Record readings and explore how your measurements change over time." action={
+        <div className="heading-actions">
+          <Button variant="secondary" onClick={downloadVisitSummary} disabled={summarising || readings.length === 0}>
+            <FileText size={16} />{summarising ? 'Building PDF…' : 'Visit summary PDF'}
+          </Button>
+          <Button variant="secondary" onClick={exportCsv} disabled={exporting || readings.length === 0}>
+            <Download size={16} />{exporting ? 'Preparing…' : 'Export CSV'}
+          </Button>
+        </div>
+      } />
 
       {error && <Notice tone="error" title="Vitals request failed">{error}</Notice>}
+      <p className="subtle-meta heading-note">
+        The visit summary PDF is assembled from the records you have entered and can be shared at an appointment.
+        It contains no laboratory results and no uploaded documents, and the model estimates it shows are
+        experimental and not clinically validated.
+      </p>
       {success && <Notice tone="success" title="Saved">{success}</Notice>}
 
       <div className="vitals-layout">
@@ -194,6 +250,13 @@ export default function VitalsPage() {
           )}
         </Panel>
       </div>
+
+      <BaselinePanel
+        baseline={baseline}
+        loading={baselineLoading}
+        error={baselineError}
+        onRetry={() => setRefreshKey((key) => key + 1)}
+      />
 
       <Panel>
         <PanelTitle title="Reading history" description="Newest entries appear first. Values you did not record remain blank." action={<Badge tone="neutral">{readings.length} recorded</Badge>} />

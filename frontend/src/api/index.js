@@ -16,6 +16,7 @@ export const api = {
     list: (params = {}) => data(http.get('/vitals', { params })),
     latest: () => data(http.get('/vitals/latest')),
     trends: (params = {}) => data(http.get('/vitals/trends', { params })),
+    baseline: (params = {}) => data(http.get('/vitals/baseline', { params })),
     create: (reading) => data(http.post('/vitals', reading)),
     exportCsv: () => http.get('/vitals/export/csv', { responseType: 'blob' }),
   },
@@ -41,6 +42,10 @@ export const api = {
   assistant: {
     status: () => data(http.get('/assistant/status')),
     chat: (payload) => data(http.post('/assistant/chat', payload)),
+  },
+  summary: {
+    visit: (params = {}) => data(http.get('/summary/visit', { params })),
+    visitPdf: (params = {}) => http.get('/summary/visit.pdf', { params, responseType: 'blob' }),
   },
   health: {
     get: () => data(http.get('/health')),

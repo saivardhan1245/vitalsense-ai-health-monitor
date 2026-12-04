@@ -2,11 +2,12 @@ jest.mock('./api', () => ({
   api: {
     auth: { login: jest.fn(), register: jest.fn(), me: jest.fn() },
     profile: { get: jest.fn(), update: jest.fn() },
-    vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
+    vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), baseline: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
     predictions: { list: jest.fn(), latest: jest.fn(), run: jest.fn(), batch: jest.fn() },
     reminders: { list: jest.fn(), create: jest.fn(), get: jest.fn(), update: jest.fn(), deactivate: jest.fn(), markDose: jest.fn() },
     alerts: { list: jest.fn(), markRead: jest.fn(), markAllRead: jest.fn() },
     assistant: { status: jest.fn(), chat: jest.fn() },
+    summary: { visit: jest.fn(), visitPdf: jest.fn() },
     health: { get: jest.fn() },
   },
   getApiError: (error, fallback = 'Something went wrong.') => error?.message || fallback,
