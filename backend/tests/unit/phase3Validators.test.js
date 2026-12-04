@@ -5,7 +5,6 @@ const assert = require('node:assert');
 const {
   validatePredictionRun,
   validatePredictionQuery,
-  validateReportListQuery,
   validateAssistantChat,
 } = require('../../middleware/phase3Validators');
 
@@ -20,12 +19,4 @@ test('prediction requests accept only an optional valid patient-owned reading id
   expectBadRequest(() => validatePredictionRun({ vitalsId: 'not-an-id' }));
   assert.deepEqual(validatePredictionQuery({ limit: '10', diseaseKey: 'diabetes', user: 'other' }), { limit: 10, diseaseKey: 'diabetes' });
   expectBadRequest(() => validatePredictionQuery({ diseaseKey: 'unknown' }));
-});
-
-test('report query accepts only bounded pagination and processing status', () => {
-  assert.deepEqual(validateReportListQuery({ limit: '200', processingStatus: 'processed', user: 'other' }), {
-    limit: 100,
-    processingStatus: 'processed',
-  });
-  expectBadRequest(() => validateReportListQuery({ processingStatus: 'invented' }));
 });

@@ -100,68 +100,6 @@ function buildDemoVitalsSeries(now = new Date(), { days = 14 } = {}) {
 }
 
 /**
- * Demonstration laboratory report: abnormal glucose and cholesterol values
- * alongside a few normal ones.
- */
-function buildDemoReport() {
-  const extractedParameters = [
-    { parameter: 'Fasting glucose', value: '168', unit: 'mg/dL', referenceRange: '70-99', status: 'high' },
-    { parameter: 'HbA1c', value: '6.9', unit: '%', referenceRange: '4.0-5.6', status: 'high' },
-    { parameter: 'Total cholesterol', value: '236', unit: 'mg/dL', referenceRange: '< 200', status: 'high' },
-    { parameter: 'HDL cholesterol', value: '38', unit: 'mg/dL', referenceRange: '> 40', status: 'low' },
-    { parameter: 'LDL cholesterol', value: '158', unit: 'mg/dL', referenceRange: '< 100', status: 'high' },
-    { parameter: 'Triglycerides', value: '186', unit: 'mg/dL', referenceRange: '< 150', status: 'high' },
-    { parameter: 'Hemoglobin', value: '12.8', unit: 'g/dL', referenceRange: '12.0-15.5', status: 'normal' },
-    { parameter: 'Creatinine', value: '0.9', unit: 'mg/dL', referenceRange: '0.6-1.1', status: 'normal' },
-  ];
-
-  return {
-    fileName: 'demo-glucose-lipid-panel.pdf',
-    fileType: 'pdf',
-    extractedParameters,
-    aiSummary: summariseParameters(extractedParameters, { prefix: 'Demo report summary' }),
-    rawTextExtract: [
-      'DEMO LABORATORY REPORT (sample data created by npm run seed)',
-      'Patient: Ananya Rao   Age/Sex: 52 / Female   Collected: 07:40',
-      '',
-      'Fasting glucose        168 mg/dL      70-99        H',
-      'HbA1c                  6.9 %          4.0-5.6      H',
-      'Total cholesterol      236 mg/dL      < 200        H',
-      'HDL cholesterol         38 mg/dL      > 40         L',
-      'LDL cholesterol        158 mg/dL      < 100        H',
-      'Triglycerides          186 mg/dL      < 150        H',
-      'Hemoglobin             12.8 g/dL      12.0-15.5    N',
-      'Creatinine              0.9 mg/dL     0.6-1.1      N',
-      '',
-      'Reference ranges vary between laboratories and patients.',
-    ].join('\n'),
-  };
-}
-
-/** Plain-language description derived strictly from the stored parameters. */
-function summariseParameters(parameters, { prefix = 'Summary' } = {}) {
-  const abnormal = parameters.filter((parameter) => parameter.status === 'high' || parameter.status === 'low');
-  const normal = parameters.filter((parameter) => parameter.status === 'normal');
-
-  const parts = [];
-  if (abnormal.length) {
-    parts.push(
-      `${abnormal.length} value(s) outside the reference range: ${abnormal
-        .map((parameter) => `${parameter.parameter} ${parameter.value}${parameter.unit ? ` ${parameter.unit}` : ''} (${parameter.status})`)
-        .join(', ')}.`
-    );
-  }
-  if (normal.length) {
-    parts.push(`${normal.length} value(s) within range: ${normal.map((parameter) => parameter.parameter).join(', ')}.`);
-  }
-  if (parameters.length === 0) {
-    parts.push('No laboratory values were extracted from this document.');
-  }
-
-  return `${prefix}: ${parts.join(' ')} Reference ranges vary between laboratories and patients; discuss the results with a clinician.`;
-}
-
-/**
  * Two demonstration reminders (Metformin 08:00/20:00, Amlodipine 09:00) with
  * a short dose history so the reminders screen has real "last dose" data.
  */
@@ -264,8 +202,6 @@ module.exports = {
   DEMO_HEIGHT_CM,
   createDeterministicRandom,
   buildDemoVitalsSeries,
-  buildDemoReport,
   buildDemoReminders,
   buildDemoAlerts,
-  summariseParameters,
 };

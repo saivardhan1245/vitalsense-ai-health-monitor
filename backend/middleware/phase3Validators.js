@@ -6,7 +6,6 @@
 const {
   LIMITS,
   REMINDER_FREQUENCIES,
-  REPORT_PROCESSING_STATUSES,
 } = require('../config/constants');
 const ApiError = require('../utils/ApiError');
 const { isValidObjectId } = require('../utils/objectId');
@@ -198,21 +197,6 @@ function validateDoseMark(body) {
   return { scheduledFor, status };
 }
 
-function validateReportListQuery(query = {}) {
-  const errors = new FieldErrors();
-  const limit = readQueryInt(query.limit, {
-    field: 'limit',
-    fallback: LIMITS.reportsMax,
-    min: 1,
-    max: LIMITS.reportsMax,
-  });
-  const processingStatus = query.processingStatus
-    ? readEnum(query.processingStatus, { field: 'processingStatus', allowed: REPORT_PROCESSING_STATUSES, errors })
-    : null;
-  errors.throwIfAny('Invalid report query parameters.');
-  return { limit, processingStatus };
-}
-
 function validateAssistantChat(body) {
   const errors = new FieldErrors();
   const payload = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
@@ -249,6 +233,5 @@ module.exports = {
   validateReminderUpdate,
   validateReminderListQuery,
   validateDoseMark,
-  validateReportListQuery,
   validateAssistantChat,
 };

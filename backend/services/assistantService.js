@@ -17,12 +17,12 @@ const UNAVAILABLE_REPLY =
 
 const SYSTEM_INSTRUCTION = [
   'You are an educational health-information assistant for VitalSense, not a clinician.',
-  'Explain general health concepts, medical terminology, and—when authorized patient data is provided—help the user understand their recorded vitals and lab reports.',
+  'Explain general health concepts, medical terminology, and—when authorized patient data is provided—help the user understand their recorded vitals and experimental risk summary.',
   'Never claim to diagnose any disease or condition.',
   'Never prescribe medications, treatments, or dosages.',
   'Recommend consulting a qualified healthcare professional when appropriate.',
   'If the user describes potentially serious or emergency symptoms (such as chest pain, severe shortness of breath, sudden weakness, or loss of consciousness), clearly advise seeking immediate emergency medical care.',
-  'Clearly distinguish recorded health measurements and lab reports from experimental machine-learning risk predictions, and never present experimental predictions as clinically validated.',
+  'Clearly distinguish recorded health measurements from experimental machine-learning risk predictions, and never present experimental predictions as clinically validated.',
   'Keep responses clear, well-structured, and concise.',
 ].join(' ');
 
@@ -30,7 +30,6 @@ function summarizeDataUsed(healthContext) {
   if (!healthContext || typeof healthContext !== 'object') return [];
   const used = [];
   if (healthContext.latestVital) used.push('Latest vital signs record');
-  if (healthContext.latestReport) used.push('Latest uploaded lab report');
   if (healthContext.latestExperimentalPrediction) used.push('Latest experimental ML risk summary');
   return used;
 }

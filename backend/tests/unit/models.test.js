@@ -13,7 +13,6 @@ const bcrypt = require('bcryptjs');
 const User = require('../../models/User');
 const Vitals = require('../../models/Vitals');
 const Prediction = require('../../models/Prediction');
-const Report = require('../../models/Report');
 const Reminder = require('../../models/Reminder');
 const Alert = require('../../models/Alert');
 
@@ -121,42 +120,6 @@ test('Prediction enforces probability bounds, risk level and disease key', () =>
   assert.ok(new Prediction({ ...valid.toObject(), probability: -1 }).validateSync().errors.probability);
   assert.ok(new Prediction({ ...valid.toObject(), riskLevel: 'Extreme' }).validateSync().errors.riskLevel);
   assert.ok(new Prediction({ ...valid.toObject(), diseaseKey: 'cancer' }).validateSync().errors.diseaseKey);
-});
-
-// --- Report -----------------------------------------------------------------
-test('Report stores extracted parameters with their status', () => {
-  const report = new Report({
-    user: USER_ID,
-    fileName: 'panel.pdf',
-    fileType: 'pdf',
-    extractedParameters: [
-      { parameter: 'Fasting glucose', value: '168', unit: 'mg/dL', referenceRange: '70-99', status: 'high' },
-      { parameter: 'Hemoglobin', value: '12.8', unit: 'g/dL', referenceRange: '12.0-15.5', status: 'normal' },
-    ],
-    aiSummary: 'Two values outside range.',
-    summary: 'Summary based on extracted parameters.',
-    processingStatus: 'processed',
-    mimeType: 'application/pdf',
-    storageKey: `${USER_ID}/private-report.pdf`,
-    fileSize: 128,
-    sha256: 'a'.repeat(64),
-    rawTextExtract: 'DEMO REPORT',
-  });
-
-  assert.equal(report.validateSync(), undefined);
-  assert.equal(report.extractedParameters.length, 2);
-  assert.equal('storageKey' in report.toJSON(), false);
-  assert.equal('sha256' in report.toJSON(), false);
-
-  assert.ok(new Report({ ...report.toObject(), fileType: 'exe' }).validateSync().errors.fileType);
-  assert.ok(new Report({ ...report.toObject(), processingStatus: 'invented' }).validateSync().errors.processingStatus);
-  assert.ok(new Report({ ...report.toObject(), sha256: 'not-a-checksum' }).validateSync().errors.sha256);
-
-  const badStatus = new Report({
-    ...report.toObject(),
-    extractedParameters: [{ parameter: 'TSH', value: '2.1', status: 'elevated' }],
-  }).validateSync();
-  assert.ok(badStatus.errors['extractedParameters.0.status']);
 });
 
 // --- Reminder ---------------------------------------------------------------

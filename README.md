@@ -6,7 +6,7 @@ are experimental demonstrations trained on synthetic data; they are not
 clinically validated and are not diagnoses.
 ## Contents
 
-- [Features](#features) — accounts, vitals, risk prediction, reports, reminders, alerts, AI assistant, emergency QR
+- [Features](#features) — accounts, vitals, risk prediction, reminders, alerts, AI assistant, emergency QR
 - [API reference](#api-reference)
 - [Environment variables](#environment-variables)
 - [Error responses](#error-responses)
@@ -68,33 +68,13 @@ uses so the behaviour can be verified without reading the source.
 - **Prominent disclaimer**: estimates are trained on synthetic data, are
   experimental and are not a diagnosis.
 
-### Health reports and lab extraction
-
-- **Upload a PDF, PNG or JPG** report. The file signature is verified, the
-  media type must match the extension, and files are stored under private
-  per-user keys and served only after an ownership lookup.
-- **PDF text extraction** with the printed reference range and H/L/N flag
-  parsed for each row (`POST /api/reports`).
-- **PaddleOCR first, Tesseract fallback** for images: the recognizer is asked
-  for the image text, and if the ML service is unavailable or returns nothing
-  the request degrades to local Tesseract instead of failing.
-- **Paste Report Text** (`POST /api/reports/text`): paste a printed report or a
-  Markdown table instead of uploading a file. Markdown pipes, `|---|`
-  separator rows, bold and backtick cell formatting are normalised before
-  parsing, and the pasted text itself is stored verbatim.
-- **Deterministic lab parser**: only explicitly printed numeric rows are
-  extracted, and each value is classified from the report's own H/L/N flag or
-  a numeric comparison against the range printed on that same line. Missing
-  values are never filled in and never assumed normal.
-- **Review-before-verify workflow**: extracted rows arrive as
-  `review_required`, can be corrected or cancelled by the patient
-  (`POST /api/reports/:id/verify`, `POST /api/reports/:id/cancel-review`) and
-  only verified results feed trends and the AI assistant.
-- **Report library** with per-report detail, extracted values, status badges,
-  download of the original file and a confirmation dialog before deletion
-  (`GET /api/reports`, `GET /api/reports/:id`,
-  `GET /api/reports/:id/download`, `DELETE /api/reports/:id`).
-- **Verified lab trends** across reports (`GET /api/reports/trends`).
+> **Phase 1 scope note (lab report feature removed).** The lab-report module —
+> PDF/image upload, PaddleOCR/Tesseract text extraction, the pasted-report
+> parser, the report review/verify workflow and report-based alerts — has been
+> removed from this Phase 1 build. The stub implementation this replaced is
+> preserved outside the source tree as a recoverable patch. Vitals, risk
+> prediction, reminders, alerts on vitals, the AI assistant, Emergency QR and
+> CSV export are unaffected.
 
 ### Medicine reminders
 
@@ -110,7 +90,7 @@ uses so the behaviour can be verified without reading the source.
 
 ### Alerts and notifications
 
-- **Automatic alerts** for abnormal vitals, abnormal lab results, high risk
+- **Automatic alerts** for abnormal vitals, high risk
   predictions and due/missed medicine doses.
 - **Idempotent generation** — every alert carries a dedupe key with a unique
   partial index, so retries, concurrent requests and multiple API instances
@@ -127,14 +107,13 @@ uses so the behaviour can be verified without reading the source.
   clinic-inspired "Medical Teal" chat UI, new-chat support and
   conversation-scoped history.
 - **Grounded context**: the assistant is given the patient's latest vitals,
-  latest *verified* lab results and latest experimental risk band, so answers
+  latest experimental risk band, so answers
   refer to the patient's own recorded data.
 - **Honest degradation**: with no `GROQ_API_KEY` the status endpoint reports
   the assistant as unconfigured and the UI says so instead of failing
   silently; an empty upstream response is logged and surfaced as such.
 - **Safety framing**: the assistant explains results and suggests consulting a
-  clinician; it does not diagnose and does not replace the deterministic
-  parsers or the risk models.
+  clinician; it does not diagnose and does not replace the risk models.
 
 ### Emergency QR card
 
@@ -173,14 +152,6 @@ All routes are mounted under `/api` and require a `Bearer` token unless noted.
 | Predictions | POST | `/predictions/run` | Run diabetes + heart risk |
 | Predictions | GET | `/predictions/latest` | Most recent batch |
 | Predictions | GET | `/predictions/:batchId` | One prediction batch |
-| Reports | GET, POST | `/reports` | List reports or upload a file |
-| Reports | POST | `/reports/text` | Parse pasted report text |
-| Reports | GET | `/reports/trends` | Verified lab trends |
-| Reports | POST | `/reports/:id/verify` | Confirm reviewed results |
-| Reports | POST | `/reports/:id/cancel-review` | Reject extracted results |
-| Reports | GET | `/reports/:id` | Report detail + extracted values |
-| Reports | GET | `/reports/:id/download` | Original file |
-| Reports | DELETE | `/reports/:id` | Delete a report |
 | Reminders | GET, POST | `/reminders` | List or create reminders |
 | Reminders | GET, PUT, DELETE | `/reminders/:id` | Read, edit or deactivate |
 | Reminders | POST | `/reminders/:id/doses` | Mark a dose taken/missed |
@@ -192,7 +163,6 @@ All routes are mounted under `/api` and require a `Bearer` token unless noted.
 | ML service | GET | `/`, `/health`, `/metrics` | Banner, status, model metrics |
 | ML service | POST | `/predict` | Single disease prediction |
 | ML service | POST | `/predict/all` | Both disease predictions |
-| ML service | POST | `/ocr` | Image text recognition for reports |
 
 ## Environment variables
 
@@ -233,39 +203,33 @@ Failures use one shape, so the UI can surface a single message:
 
 | Suite | Command | Scope |
 | --- | --- | --- |
-| Backend unit + HTTP | `cd backend && npm test` | Parsers, validators, auth, models, socket, ML client, reminders, reports |
+| Backend unit + HTTP | `cd backend && npm test` | Validators, auth, models, socket, ML client, reminders, alerts |
 | Backend API workflows | `cd backend && npm run test:api` | End-to-end flows against MongoDB (needs it running) |
 | Frontend | `cd frontend && npm test -- --runInBand` | Pages, routing, theme and API error handling |
 | ML service | `ml-service/tests/test_api.py` | Prediction endpoints (service must be running) |
 
 The backend suite covers the areas most likely to cause silent data problems:
-lab-row parsing and classification, Markdown table normalisation, report
-upload/dedupe rules, alert idempotency, reminder scheduling windows, CSV
-formatting and request validation.
+vitals validation and feature derivation, alert idempotency, reminder scheduling
+windows, CSV formatting and request validation.
 
 ## Project layout
 
 ```text
-backend/        Express API, MongoDB models, services (parsers, alerts, ML client, scheduler)
+backend/        Express API, MongoDB models, services (alerts, ML client, scheduler)
 frontend/       React 18 SPA (pages, components, theme, API client)
-ml-service/     Flask service for scikit-learn predictions and image text recognition
+ml-service/     Flask service for scikit-learn predictions
 docs/           Verification notes and the demo account guide
 ```
 
 ## Demo data
 
-`node seed.js` in `backend/` creates a demo patient with vitals, reports,
-predictions, reminders and alerts so every screen has content.
+`node seed.js` in `backend/` creates a demo patient with vitals, predictions,
+reminders and alerts so every screen has content.
 See [`docs/demo-account.md`](docs/demo-account.md) for the credentials.
 
 ## Limitations
 
 - Risk models are trained on synthetic data and are demonstrations only.
-- The lab parser extracts only printed numeric rows; it never infers a missing
-  value, and scanned or skewed images may return fewer rows than the page shows.
-- Image OCR needs text roughly 30 px tall after scaling; very low-resolution
-  photos may still lose small glyphs such as decimal points.
-- Pasted reports are text-only records and have no downloadable original file.
 - The AI assistant requires a `GROQ_API_KEY`; without it the feature reports
   itself as unconfigured rather than answering.
 - Email/SMS delivery is not implemented; alerts are delivered in-app and over

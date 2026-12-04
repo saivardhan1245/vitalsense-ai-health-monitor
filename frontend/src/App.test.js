@@ -4,7 +4,6 @@ jest.mock('./api', () => ({
     profile: { get: jest.fn(), update: jest.fn() },
     vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
     predictions: { list: jest.fn(), latest: jest.fn(), run: jest.fn(), batch: jest.fn() },
-    reports: { list: jest.fn(), upload: jest.fn(), get: jest.fn(), download: jest.fn(), remove: jest.fn() },
     reminders: { list: jest.fn(), create: jest.fn(), get: jest.fn(), update: jest.fn(), deactivate: jest.fn(), markDose: jest.fn() },
     alerts: { list: jest.fn(), markRead: jest.fn(), markAllRead: jest.fn() },
     assistant: { status: jest.fn(), chat: jest.fn() },

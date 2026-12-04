@@ -11,11 +11,9 @@
  * The suite starts the real Express server in-process against a dedicated test
  * database (TEST_MONGO_URI, default "<MONGO_URI>_test"), creates two throwaway
  * patients, exercises Phase 2 and Phase 3 endpoints - including cross-patient
- * isolation, uploads and reminder scheduling - and removes everything it created.
+ * isolation and reminder scheduling - and removes everything it created.
  */
 
-const path = require('node:path');
-const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { safeEndpointLabel } = require('../../utils/safeEndpointLabel');
 
@@ -64,41 +62,6 @@ async function api(method, requestPath, { token, body } = {}) {
   }
 
   return { status: response.status, headers: response.headers, body: parsed, text };
-}
-
-async function makePdfBuffer(text) {
-  const PDFDocument = require('pdfkit');
-  const document = new PDFDocument({ margin: 48 });
-  const chunks = [];
-  const completed = new Promise((resolve, reject) => {
-    document.on('data', (chunk) => chunks.push(chunk));
-    document.on('end', () => resolve(Buffer.concat(chunks)));
-    document.on('error', reject);
-  });
-  document.fontSize(12).text(text);
-  document.end();
-  return completed;
-}
-
-async function uploadFile(token, filename, buffer, contentType) {
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: contentType }), filename);
-  const response = await fetch(`${BASE}/api/reports`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-    body: form,
-  });
-  const text = await response.text();
-  let body;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: response.status, headers: response.headers, body, text };
-}
-
-async function downloadFile(token, reportId) {
-  const response = await fetch(`${BASE}/api/reports/${reportId}/download`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
 }
 
 function databaseNameFromUri(uri) {
@@ -163,7 +126,6 @@ async function main() {
   const User = require('../../models/User');
   const Vitals = require('../../models/Vitals');
   const Prediction = require('../../models/Prediction');
-  const Report = require('../../models/Report');
   const Reminder = require('../../models/Reminder');
   const Alert = require('../../models/Alert');
   const { io } = require('socket.io-client');
@@ -201,14 +163,13 @@ async function main() {
   let idA = null;
   let idB = null;
   let createdAlertId = null;
-  let createdReportId = null;
   let createdReminderId = null;
   let socketClientA = null;
   let socketClientB = null;
 
   try {
     // --- health -------------------------------------------------------------
-    section('[1] Service health');
+    section('[0] Service health');
     check(health.status === 'ok' || health.status === 'degraded', 'health endpoint responds', health.status);
     check(health.database.connected === true, 'MongoDB reports connected');
     check(typeof health.mlService.reachable === 'boolean', 'ML service probe executed', String(health.mlService.reachable));
@@ -217,7 +178,7 @@ async function main() {
     }
 
     // --- registration / login ----------------------------------------------
-    section('[2] Registration and login');
+    section('[1] Registration and login');
     const registerA = await api('POST', '/api/auth/register', { body: userA });
     check(registerA.status === 201, 'register patient A -> 201', String(registerA.status));
     check(typeof registerA.body.token === 'string' && registerA.body.token.length > 20, 'register returns a JWT');
@@ -257,7 +218,7 @@ async function main() {
     check(meBadToken.status === 401, 'GET /api/auth/me with invalid token -> 401', String(meBadToken.status));
 
     // --- profile ------------------------------------------------------------
-    section('[3] Profile');
+    section('[2] Profile');
     const profile = await api('GET', '/api/profile', { token: tokenA });
     check(profile.status === 200 && profile.body.user.name === userA.name, 'GET /api/profile returns the profile');
 
@@ -289,7 +250,7 @@ async function main() {
     check(afterAttack.body.user.isDemo === false, 'isDemo could not be flipped');
 
     // --- vitals -------------------------------------------------------------
-    section('[4] Vitals');
+    section('[3] Vitals');
     const readingClock = Date.now();
     const readings = [
       { systolic: 122, diastolic: 78, glucose: 102, heartRate: 74, spo2: 98, temperature: 98.2, height: 158, weight: 68, symptoms: [] },
@@ -362,7 +323,7 @@ async function main() {
     check(typeof csv.text === 'string' && csv.text.split('\n').length >= 4, 'CSV contains a header plus 3 rows');
 
     // --- model-backed predictions ------------------------------------------
-    section('[5] Predictions');
+    section('[4] Predictions');
     const predictionRun = await api('POST', '/api/predictions/run', { token: tokenA, body: {} });
     if (health.mlService.readyForPredictions) {
       check(predictionRun.status === 201, 'POST /api/predictions/run -> 201 with loaded ML models', String(predictionRun.status));
@@ -393,7 +354,7 @@ async function main() {
     }
 
     // --- patient isolation --------------------------------------------------
-    section('[6] Patient isolation');
+    section('[5] Patient isolation');
     const readingB = await api('POST', '/api/vitals', { token: tokenB, body: { systolic: 118, glucose: 92, heartRate: 70 } });
     check(readingB.status === 201, 'patient B records a reading');
 
@@ -406,7 +367,7 @@ async function main() {
     check(profileAasB.body.user.email === userB.email, 'patient B cannot read patient A profile');
 
     // --- alerts -------------------------------------------------------------
-    section('[7] Alerts');
+    section('[6] Alerts');
     const engineAlertCount = await Alert.countDocuments({ user: idA });
     const alertDoc = await Alert.create({
       user: idA,
@@ -454,7 +415,7 @@ async function main() {
     );
 
     // --- socket.io ----------------------------------------------------------
-    section('[8] Socket.IO delivery');
+    section('[7] Socket.IO delivery');
     const connectSocket = (token) =>
       new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('socket connect timeout')), 10000);
@@ -492,42 +453,8 @@ async function main() {
     const rejectedSocket = await connectSocket('invalid-token').catch((error) => error);
     check(rejectedSocket instanceof Error, 'socket with an invalid token is rejected', String(rejectedSocket.message || rejectedSocket));
 
-    // --- reports ------------------------------------------------------------
-    section('[9] Reports');
-    const reportPdf = await makePdfBuffer([
-      'Laboratory Report',
-      'Patient: Test Patient A',
-      'Fasting glucose: 168 mg/dL (Reference: 70-99 mg/dL) H',
-      'HbA1c: 7.2% (Reference: 4.0-5.6%) H',
-      'Total cholesterol: 182 mg/dL (Reference: < 200 mg/dL) N',
-    ].join('\n'));
-    const uploadedReport = await uploadFile(tokenA, 'phase3-lab-report.pdf', reportPdf, 'application/pdf');
-    check(uploadedReport.status === 201, 'upload authenticated PDF report -> 201', String(uploadedReport.status));
-    createdReportId = uploadedReport.body.report && uploadedReport.body.report._id;
-    const extracted = uploadedReport.body.report && uploadedReport.body.report.extractedParameters;
-    check(uploadedReport.body.report && uploadedReport.body.report.processingStatus === 'processed', 'report processor marks textual PDF extraction processed');
-    check(Array.isArray(extracted) && extracted.some((measurement) => measurement.parameter === 'Fasting glucose' && measurement.value === '168' && measurement.unit === 'mg/dL' && measurement.status === 'high'), 'report processor extracts and classifies printed glucose');
-    check(Array.isArray(extracted) && extracted.some((measurement) => measurement.parameter === 'HbA1c' && measurement.value === '7.2' && measurement.unit === '%' && measurement.status === 'high'), 'report processor extracts and classifies printed A1c');
-
-    const reportsA = await api('GET', '/api/reports', { token: tokenA });
-    check(reportsA.status === 200 && reportsA.body.reports.length === 1, 'GET /api/reports returns the owner report');
-    const reportDetail = await api('GET', `/api/reports/${createdReportId}`, { token: tokenA });
-    check(reportDetail.status === 200 && reportDetail.body.report.extractedParameters.length >= 2, 'GET /api/reports/:id returns persisted extracted values');
-    const reportForB = await api('GET', `/api/reports/${createdReportId}`, { token: tokenB });
-    check(reportForB.status === 404, 'another patient cannot retrieve a report');
-    const downloadedReport = await downloadFile(tokenA, createdReportId);
-    check(downloadedReport.status === 200 && downloadedReport.body.equals(reportPdf), 'report download returns original PDF bytes');
-    check((downloadedReport.headers.get('content-type') || '').includes('application/pdf'), 'report download has the PDF media type');
-    const invalidPdf = await uploadFile(tokenA, 'not-a-pdf.pdf', Buffer.from('not a PDF'), 'application/pdf');
-    check(invalidPdf.status === 415, 'PDF with invalid signature is rejected -> 415', String(invalidPdf.status));
-    const foreignDelete = await api('DELETE', `/api/reports/${createdReportId}`, { token: tokenB });
-    check(foreignDelete.status === 404, 'another patient cannot delete a report');
-    const ownerDelete = await api('DELETE', `/api/reports/${createdReportId}`, { token: tokenA });
-    check(ownerDelete.status === 200 && ownerDelete.body.deleted === true, 'owner deletes the report and private file');
-    createdReportId = null;
-
     // --- reminders ----------------------------------------------------------
-    section('[10] Reminders');
+    section('[8] Reminders');
     const scheduleNow = new Date();
     const scheduledTime = `${String(scheduleNow.getHours()).padStart(2, '0')}:${String(scheduleNow.getMinutes()).padStart(2, '0')}`;
     const reminderInput = {
@@ -585,7 +512,7 @@ async function main() {
     createdReminderId = null;
 
     // --- assistant ----------------------------------------------------------
-    section('[11] Assistant');
+    section('[9] Assistant');
     const assistantStatus = await api('GET', '/api/assistant/status', { token: tokenA });
     check(assistantStatus.status === 200 && assistantStatus.body.available === Boolean(config.geminiApiKey), 'assistant status reflects whether a provider key is configured');
     if (!config.geminiApiKey) {
@@ -603,7 +530,7 @@ async function main() {
     }
 
     // --- errors -------------------------------------------------------------
-    section('[12] Error handling');
+    section('[10] Error handling');
     const notFound = await api('GET', '/api/nope');
     check(notFound.status === 404 && notFound.body.success === false, 'unknown route -> 404 JSON');
     const unauthorized = await api('GET', '/api/vitals/latest');
@@ -615,13 +542,9 @@ async function main() {
 
     try {
       if (idA) {
-        // Upload storage is private per patient; remove only this throwaway
-        // account's generated files, including when an earlier assertion failed.
-        await fs.rm(path.join(config.uploadDir, String(idA)), { recursive: true, force: true });
         await Promise.all([
           Vitals.deleteMany({ user: idA }),
           Prediction.deleteMany({ user: idA }),
-          Report.deleteMany({ user: idA }),
           Reminder.deleteMany({ user: idA }),
           Alert.deleteMany({ user: idA }),
         ]);
@@ -630,7 +553,6 @@ async function main() {
         await Promise.all([
           Vitals.deleteMany({ user: idB }),
           Prediction.deleteMany({ user: idB }),
-          Report.deleteMany({ user: idB }),
           Reminder.deleteMany({ user: idB }),
           Alert.deleteMany({ user: idB }),
         ]);

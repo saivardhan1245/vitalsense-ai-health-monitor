@@ -4,7 +4,6 @@ jest.mock('../api', () => ({
     profile: { get: jest.fn(), update: jest.fn() },
     vitals: { list: jest.fn(), latest: jest.fn(), trends: jest.fn(), create: jest.fn(), exportCsv: jest.fn() },
     predictions: { list: jest.fn(), latest: jest.fn(), run: jest.fn(), batch: jest.fn() },
-    reports: { list: jest.fn(), upload: jest.fn(), get: jest.fn(), download: jest.fn(), remove: jest.fn() },
     reminders: { list: jest.fn(), create: jest.fn(), get: jest.fn(), update: jest.fn(), deactivate: jest.fn(), markDose: jest.fn() },
     alerts: { list: jest.fn(), markRead: jest.fn(), markAllRead: jest.fn() },
     assistant: { status: jest.fn(), chat: jest.fn() },
@@ -30,7 +29,6 @@ import RegisterPage from './RegisterPage';
 import DashboardPage from './DashboardPage';
 import VitalsPage from './VitalsPage';
 import PredictPage from './PredictPage';
-import ReportsPage from './ReportsPage';
 import RemindersPage from './RemindersPage';
 import AlertsPage from './AlertsPage';
 import EmergencyQRPage from './EmergencyQRPage';
@@ -173,23 +171,6 @@ test('prediction page shows saved model output and runs with a selected patient-
   fireEvent.click(screen.getByRole('button', { name: /run prediction/i }));
   await waitFor(() => expect(api.predictions.run).toHaveBeenCalledWith({ vitalsId: 'reading-1' }));
   expect(await screen.findByText('A new model result batch was saved to your account.')).toBeInTheDocument();
-});
-
-test('reports page uploads a selected supported document and renders its server status', async () => {
-  api.reports.list.mockResolvedValue({ reports: [] });
-  api.reports.upload.mockResolvedValue({ report: {
-    _id: 'report-1', fileName: 'lab report.pdf', fileType: 'pdf', fileSize: 2048,
-    processingStatus: 'no_text', createdAt: '2026-12-01T08:00:00.000Z', summary: 'No readable text was extracted.', extractedParameters: [],
-  } });
-  renderPage(ReportsPage, '/reports');
-
-  expect(await screen.findByText('No reports uploaded yet')).toBeInTheDocument();
-  const file = new File(['%PDF-1.4 example'], 'lab report.pdf', { type: 'application/pdf' });
-  fireEvent.change(screen.getByLabelText('Choose report file'), { target: { files: [file] } });
-
-  expect(await screen.findByText('lab report.pdf')).toBeInTheDocument();
-  expect(api.reports.upload).toHaveBeenCalledWith(file);
-  expect(screen.getByText('No readable text')).toBeInTheDocument();
 });
 
 test('reminders page loads dose history and sends a taken status to the reminder API', async () => {

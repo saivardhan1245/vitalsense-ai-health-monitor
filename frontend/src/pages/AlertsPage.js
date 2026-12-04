@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Bell, Check, CheckCheck, ClipboardList, HeartPulse, Pill, TrendingUp } from 'lucide-react';
+import { Activity, Bell, Check, CheckCheck, HeartPulse, Pill, TrendingUp } from 'lucide-react';
 import { api, getApiError } from '../api';
 import { Badge, Button, EmptyBlock, ErrorBlock, formatDateTime, LoadingBlock, Notice, PageHeading, Panel, PanelTitle, severityTone } from '../components/ui';
 import { useRealtime } from '../realtime/RealtimeContext';
@@ -8,7 +8,6 @@ const TYPE_LABELS = {
   abnormal_vital: 'Vital reading',
   worsening_trend: 'Trend signal',
   high_ml_risk: 'Model insight',
-  abnormal_report: 'Report finding',
   medicine_reminder: 'Medication reminder',
 };
 
@@ -16,7 +15,6 @@ const TYPE_ICONS = {
   abnormal_vital: Activity,
   worsening_trend: TrendingUp,
   high_ml_risk: HeartPulse,
-  abnormal_report: ClipboardList,
   medicine_reminder: Pill,
 };
 

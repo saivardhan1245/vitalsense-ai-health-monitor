@@ -67,16 +67,16 @@ test('assistant returns truthful dataUsed metadata matching included healthConte
 
   const withData = await askAssistant({
     message: 'Explain my records',
-    healthContext: { latestVital: { heartRate: 76 }, latestReport: { fileName: 'lab.pdf' }, latestExperimentalPrediction: null },
+    healthContext: { latestVital: { heartRate: 76 }, latestExperimentalPrediction: null },
     config: BASE_CONFIG,
     httpClient,
   });
   assert.equal(withData.healthContextIncluded, true);
-  assert.deepEqual(withData.dataUsed, ['Latest vital signs record', 'Latest uploaded lab report']);
+  assert.deepEqual(withData.dataUsed, ['Latest vital signs record']);
 
   const emptyData = await askAssistant({
     message: 'Explain my records',
-    healthContext: { latestVital: null, latestReport: null, latestExperimentalPrediction: null },
+    healthContext: { latestVital: null, latestExperimentalPrediction: null },
     config: BASE_CONFIG,
     httpClient,
   });

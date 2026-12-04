@@ -24,7 +24,6 @@ Covers everything that does not touch MongoDB:
 | `tests/unit/auth.test.js` | the `protect` middleware (missing/invalid/expired/foreign tokens) |
 | `tests/unit/socket.test.js` | real Socket.IO server: JWT handshake, room assignment, cross-patient isolation |
 | `tests/unit/riskScoring.test.js`, `trendAnalysis.test.js` | model-derived score boundaries and dated reference-range trend signals |
-| `tests/unit/reportProcessor.test.js`, `reportFiles.test.js` | bounded explicit-value extraction, printed units/ranges, file signatures and private-path checks |
 | `tests/unit/reminders.test.js` | schedule validation, end-date inclusion, cron slots, missed doses and scheduler lifecycle |
 | `tests/unit/phase3Validators.test.js`, `assistant.test.js` | Phase 3 request whitelists and opt-in health-context behavior |
 | `tests/http/bootstrap.test.js` | a **real spawned server** with MongoDB unreachable: security headers, CORS allow/deny, 404/400/401/413 shapes, rate limiting (429), degraded health report, and the live ML-service probe |
@@ -49,7 +48,6 @@ developer data is never touched), creates two throwaway patients and verifies:
 * alerts list/filters/mark-read/mark-all-read with unread counts and the database idempotency index
 * trend calculation and persisted alert idempotency for repeated processing of the same reading
 * prediction API: real model probabilities are persisted and scored when both models are ready; when unavailable, the API must fail without writing fabricated predictions
-* PDF upload, printed-value extraction, owner-scoped retrieval/download/deletion and invalid-signature rejection
 * reminder CRUD, cron dose insertion, taken/missed history transitions and cross-patient isolation
 * assistant availability and explicit opt-in for owner-scoped health context (no external call required when unconfigured)
 * **Socket.IO delivery** — the owner's socket receives `health_alert`, the other patient's socket receives nothing, invalid tokens are rejected
@@ -58,7 +56,6 @@ developer data is never touched), creates two throwaway patients and verifies:
 The ML service is optional; its health endpoint controls which prediction branch
 is exercised. MongoDB is required. The test database name is suffixed with
 `_test`; an explicit `TEST_MONGO_URI` must use a database ending in `_test`.
-Uploaded test files and documents created by the suite are deleted at the end.
 
 > If MongoDB is not installed you will see `Integration test run failed to
 > start: ... ECONNREFUSED`. Install MongoDB (see the project README) and retry.

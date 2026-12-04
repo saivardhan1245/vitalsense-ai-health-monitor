@@ -23,9 +23,9 @@ React 18 / Create React App patient-facing frontend for the existing VitalSense 
 
 ## Included patient pages
 
-Login, registration, dashboard, vitals, model predictions, reports, medication reminders, alerts, Emergency QR, assistant, and profile are routed in `src/App.js`. Protected pages require a token and a successful `/api/auth/me` session check. The stored bearer token is attached to API requests and to the authenticated Socket.IO handshake (`auth.token`).
+Login, registration, dashboard, vitals, model predictions, medication reminders, alerts, Emergency QR, assistant, and profile are routed in `src/App.js`. Protected pages require a token and a successful `/api/auth/me` session check. The stored bearer token is attached to API requests and to the authenticated Socket.IO handshake (`auth.token`).
 
-The Emergency QR is generated in the browser from selected, populated profile fields; the backend does not provide a QR endpoint. Uploaded images are not OCR-processed by the current API. The assistant may return its documented fallback when it is not configured. Prediction scores are displayed only when returned by the existing model-backed API.
+The Emergency QR is generated in the browser from selected, populated profile fields; the backend does not provide a QR endpoint. The assistant may return its documented fallback when it is not configured. Prediction scores are displayed only when returned by the existing model-backed API.
 
 ## Verification notes
 

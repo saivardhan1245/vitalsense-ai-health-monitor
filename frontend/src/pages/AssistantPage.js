@@ -319,7 +319,7 @@ export default function AssistantPage() {
                 <h1>How can I help you today?</h1>
                 <p>
                   Ask about medical terminology, general health concepts, or optionally include your
-                  recorded vitals and reports for educational context.
+                  recorded vitals and experimental risk summary for educational context.
                 </p>
                 <div className="claude-chips">
                   {SUGGESTED_PROMPTS.map((prompt) => (

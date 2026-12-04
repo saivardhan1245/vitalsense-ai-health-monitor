@@ -47,7 +47,6 @@ Copy `.env.example` to `.env`. Every variable has a safe local default:
 | `ML_SERVICE_URL` | `http://127.0.0.1:9100` | Python/Flask ML service; predictions fail honestly if unavailable |
 | `GEMINI_API_KEY` | *(empty)* | optional assistant provider key; empty = explicit unavailable response |
 | `AI_ASSISTANT_MODEL` | `gemini-2.0-flash` | validated Gemini model identifier |
-| `MAX_UPLOAD_MB` | `10` | maximum report upload size (1-50 MiB) |
 | `CLIENT_URL` | `http://localhost:4321,...` | Strict CORS allow-list for direct browser calls; the CRA same-origin proxy strips `Origin` for local `/api` and `/socket.io` requests |
 | `BCRYPT_ROUNDS` | `12` | password hashing cost |
 | `TRUST_PROXY` | `0` | set `1` behind a reverse proxy so rate limits see real client IPs |
@@ -86,11 +85,6 @@ All responses are JSON. Errors share one shape:
 | GET | `/api/predictions` | Bearer | owner-scoped prediction history |
 | GET | `/api/predictions/latest` | Bearer | latest saved model batch |
 | GET | `/api/predictions/:batchId` | Bearer | retrieve one owner-scoped prediction batch |
-| POST | `/api/reports` | Bearer | upload a PDF/PNG/JPG as multipart field `file` |
-| GET | `/api/reports?limit=&processingStatus=` | Bearer | list report metadata and extracted values |
-| GET | `/api/reports/:id` | Bearer | report details (owner only) |
-| GET | `/api/reports/:id/download` | Bearer | stream the private original file |
-| DELETE | `/api/reports/:id` | Bearer | delete report metadata and its private file |
 | GET/POST | `/api/reminders` | Bearer | list/create medication schedules |
 | GET/PUT/DELETE | `/api/reminders/:id` | Bearer | read/update/deactivate an owner schedule |
 | POST | `/api/reminders/:id/doses` | Bearer | mark one scheduled dose taken or missed |
@@ -116,14 +110,6 @@ Authentication uses `Authorization: Bearer <jwt>`; tokens expire after
   change above the metric noise floor. Alerts are stored before being pushed to
   the owner's Socket.IO room. A partial unique index on owner plus deduplication
   key prevents duplicate alert writes across retries and concurrent workers.
-* **Reports**: upload one bounded PDF, PNG or JPG file as `multipart/form-data`
-  using field `file`. The server checks file signatures and size, stores it under
-  a generated private key in `backend/uploads`, and scopes retrieval/deletion to
-  the owner. Text-based PDFs are parsed for explicit values and the ranges/flags
-  printed in the document. Missing values are not inferred; images are stored
-  without OCR, and scanned PDFs may produce no extracted text. File-system
-  storage is local to the API instance; deploy shared/private object storage if
-  multiple API instances need to serve the same uploads.
 * **Reminders**: frequencies are `once_daily`, `twice_daily`, `three_times_daily`
   or `as_needed`; fixed schedules require the matching number of unique `HH:MM`
   times. The cron worker runs each minute using the server's local timezone,
@@ -159,9 +145,9 @@ server.js               bootstrap: env → app → http server → socket.io →
 ├── config/             env.js (validated config) · db.js (connection + status) · constants.js
 ├── middleware/         auth (JWT + requireDatabase) · validators · validateRequest
 │                       security (helmet + CORS allow-list) · rateLimiter · errorHandler
-├── models/             User · Vitals · Prediction · Report · Reminder · Alert
-├── controllers/        auth · profile · vitals · alerts · predictions · reports · reminders · assistant
-├── services/           mlService · riskScoring · alertEngine · reminderScheduler · reportProcessor · assistantService
+├── models/             User · Vitals · Prediction · Reminder · Alert
+├── controllers/        auth · profile · vitals · alerts · predictions · reminders · assistant
+├── services/           mlService · riskScoring · alertEngine · reminderScheduler · assistantService
 ├── routes/             one router per resource, mounted in routes/index.js
 └── utils/              ApiError · asyncHandler · jwt · bmi · vitalRanges · trendAnalysis · csv · mlFeatures · seedData
 ```
@@ -181,7 +167,7 @@ controller → model (always scoped to req.user.id)`.
 * **Headers**: Helmet (`X-Frame-Options: DENY`, `nosniff`, no-referrer, …).
 * **CORS**: direct browser requests must match the `CLIENT_URL` allow-list; other origins get 403. The CRA development proxy forwards same-origin `/api` and `/socket.io` requests and removes the browser `Origin` header, so the allow-list need not be opened for the preview host.
 * **Rate limits**: 200/15 min on `/api/auth`, 600/15 min on `/api`, and 30/15 min on `/api/assistant/chat`.
-* **Body/upload limits**: 1 MB JSON → 413 above that; report uploads use `MAX_UPLOAD_MB` (10 MiB by default).
+* **Body limits**: 1 MB JSON → 413 above that.
 * **Secrets**: only in `.env` (git-ignored); nothing is hard-coded.
 
 ## Data isolation model

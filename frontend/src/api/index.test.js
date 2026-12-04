@@ -50,21 +50,6 @@ test('vitals and prediction helpers preserve the documented query and payload sh
   expect(http.post).toHaveBeenNthCalledWith(2, '/predictions/run', { vitalsId: 'reading-1' });
 });
 
-test('report upload sends one file and private report identifiers are URL encoded', async () => {
-  const file = new File(['%PDF-1.4 test'], 'lab report.pdf', { type: 'application/pdf' });
-  await api.reports.upload(file);
-  const form = http.post.mock.calls[0][1];
-  expect(form).toBeInstanceOf(FormData);
-  expect(form.get('file').name).toBe(file.name);
-
-  await api.reports.get('report/id');
-  await api.reports.download('report/id');
-  await api.reports.remove('report/id');
-  expect(http.get).toHaveBeenCalledWith('/reports/report%2Fid');
-  expect(http.get).toHaveBeenCalledWith('/reports/report%2Fid/download', { responseType: 'blob' });
-  expect(http.delete).toHaveBeenCalledWith('/reports/report%2Fid');
-});
-
 test('reminder, alert and assistant helpers target only the existing API routes', async () => {
   await api.reminders.markDose('reminder-1', { scheduledFor: '2026-12-01T08:00:00.000Z', status: 'taken' });
   await api.reminders.deactivate('reminder-1');

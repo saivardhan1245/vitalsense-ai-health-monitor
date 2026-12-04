@@ -134,33 +134,6 @@ async function processHighRiskPrediction({ userId, batchId, score, category, com
   });
 }
 
-async function processAbnormalReport({ userId, report, emitHealthAlert }) {
-  const generated = [];
-  const parameters = report.extractedParameters || [];
-  for (const parameter of parameters) {
-    if (!['high', 'low'].includes(parameter.status)) continue;
-    const result = await createAlertOnce({
-      userId,
-      type: 'abnormal_report',
-      severity: 'warning',
-      message: `${parameter.parameter} was flagged ${parameter.status} in the uploaded report${parameter.referenceRange ? ` (reference ${parameter.referenceRange})` : ''}. Discuss it with a clinician.`,
-      meta: {
-        source: 'report',
-        reportId: String(report._id),
-        parameter: parameter.parameter,
-        value: parameter.value,
-        unit: parameter.unit,
-        referenceRange: parameter.referenceRange,
-        status: parameter.status,
-      },
-      dedupeKey: `report:${report._id}:${parameter.parameter.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      emitHealthAlert,
-    });
-    if (result.created) generated.push(result.alert);
-  }
-  return generated;
-}
-
 async function processReminderAlert({ reminder, scheduledFor, userId, missed = false, emitHealthAlert }) {
   const when = new Date(scheduledFor);
   const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
@@ -191,6 +164,5 @@ module.exports = {
   createAlertOnce,
   processVitalsReading,
   processHighRiskPrediction,
-  processAbnormalReport,
   processReminderAlert,
 };

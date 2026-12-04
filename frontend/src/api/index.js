@@ -25,21 +25,6 @@ export const api = {
     run: (payload = {}) => data(http.post('/predictions/run', payload)),
     batch: (batchId) => data(http.get(`/predictions/${encodeURIComponent(batchId)}`)),
   },
-  reports: {
-    list: (params = {}) => data(http.get('/reports', { params })),
-    upload: (file) => {
-      const form = new FormData();
-      form.append('file', file);
-      return data(http.post('/reports', form));
-    },
-    uploadText: (text, fileName = 'pasted-report.txt') => data(http.post('/reports/text', { text, fileName })),
-    get: (id) => data(http.get(`/reports/${encodeURIComponent(id)}`)),
-    verify: (id, results) => data(http.post(`/reports/${encodeURIComponent(id)}/verify`, { results })),
-    cancelReview: (id) => data(http.post(`/reports/${encodeURIComponent(id)}/cancel-review`)),
-    trends: () => data(http.get('/reports/trends')),
-    download: (id) => http.get(`/reports/${encodeURIComponent(id)}/download`, { responseType: 'blob' }),
-    remove: (id) => data(http.delete(`/reports/${encodeURIComponent(id)}`)),
-  },
   reminders: {
     list: (params = {}) => data(http.get('/reminders', { params })),
     create: (reminder) => data(http.post('/reminders', reminder)),

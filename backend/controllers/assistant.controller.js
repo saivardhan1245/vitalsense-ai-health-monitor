@@ -1,21 +1,13 @@
 /** Authenticated assistant status and chat endpoints. */
 const Vital = require('../models/Vitals');
-const LabReport = require('../models/Report');
 const Prediction = require('../models/Prediction');
 const asyncHandler = require('../utils/asyncHandler');
 const { getConfig } = require('../config/env');
 const { askAssistant, ASSISTANT_NAME, UNCONFIGURED_REPLY } = require('../services/assistantService');
 
 async function loadRecentHealthContext(userId) {
-  const [latestVital, latestReport, latestPrediction] = await Promise.all([
+  const [latestVital, latestPrediction] = await Promise.all([
     Vital.findOne({ user: userId }).sort({ recordedAt: -1 }).lean(),
-    LabReport.findOne({
-      user: userId,
-      verificationStatus: 'verified',
-      'verifiedResults.0': { $exists: true },
-    })
-      .sort({ verifiedAt: -1, createdAt: -1 })
-      .lean(),
     Prediction.findOne({ user: userId }).sort({ createdAt: -1 }).lean(),
   ]);
 
@@ -30,21 +22,6 @@ async function loadRecentHealthContext(userId) {
           oxygenSaturation: latestVital.oxygenSaturation,
           temperature: latestVital.temperature,
           symptoms: latestVital.symptoms,
-        }
-      : null,
-    latestReport: latestReport
-      ? {
-          fileName: latestReport.fileName,
-          verifiedAt: latestReport.verifiedAt,
-          verifiedResults: (latestReport.verifiedResults || []).slice(0, 15).map((r) => ({
-            testName: r.testName,
-            value: r.value,
-            unit: r.unit,
-            referenceRange: r.referenceRange,
-            calculatedFlag: r.calculatedFlag,
-            reportedFlag: r.reportedFlag,
-            testDate: r.testDate,
-          })),
         }
       : null,
     latestExperimentalPrediction: latestPrediction
